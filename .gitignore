@@ -1,0 +1,10 @@
+# Bulk datasets, checkpoints, logs, and local env live outside git
+data/
+logs/
+models/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+uv.lock

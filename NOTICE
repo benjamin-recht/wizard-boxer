@@ -1,0 +1,18 @@
+THIRD-PARTY NOTICES AND ATTRIBUTION
+
+This repository's code and Bag-of-Words model (`standalone/model/r1_bow.joblib`)
+are licensed under the MIT License (see LICENSE).
+
+The bundled neural delta checkpoint (`standalone/model/r1_ft_delta.safetensors`)
+is a fine-tuned derivative of `answerdotai/ModernBERT-base`:
+
+  - Base model: ModernBERT-base (https://huggingface.co/answerdotai/ModernBERT-base)
+  - Authors: Answer.AI and LightOn
+  - License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+  - Modifications: The top four transformer blocks (layers 18-21) and final
+    normalization layer were fine-tuned, and a linear binary classification head
+    was added, on pre-2022 human text and open-weights synthetic mirrors.
+
+When redistributing `r1_ft_delta.safetensors` or derivatives built on top of
+ModernBERT-base, please preserve this attribution notice in accordance with
+Section 4 of the Apache License, Version 2.0.

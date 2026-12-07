@@ -1,0 +1,91 @@
+{
+  "seed": 42,
+  "min_words": 50,
+  "max_words": 1500,
+  "split_totals": {
+    "train": 109420,
+    "dev": 18162,
+    "mining": 486207,
+    "golden": 108315,
+    "ood": 15000
+  },
+  "by_domain": {
+    "reviews": {
+      "total": 100000,
+      "avg_words": 161.2,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "news": {
+      "total": 100000,
+      "avg_words": 379.0,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "wikipedia": {
+      "total": 100000,
+      "avg_words": 102.6,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "qa": {
+      "total": 100000,
+      "avg_words": 215.3,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "creative": {
+      "total": 100000,
+      "avg_words": 507.4,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "books": {
+      "total": 100000,
+      "avg_words": 530.2,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "scientific": {
+      "total": 100000,
+      "avg_words": 116.4,
+      "golden": 15000,
+      "dev": 2500,
+      "train": 15000,
+      "mining": 67500
+    },
+    "student": {
+      "total": 18195,
+      "avg_words": 411.2,
+      "golden": 2729,
+      "dev": 545,
+      "train": 3639,
+      "mining": 11282
+    },
+    "esl": {
+      "total": 3909,
+      "avg_words": 430.7,
+      "golden": 586,
+      "dev": 117,
+      "train": 781,
+      "mining": 2425
+    },
+    "email": {
+      "total": 15000,
+      "avg_words": 261.1,
+      "ood": 15000
+    }
+  }
+}

@@ -1,0 +1,24 @@
+[project]
+name = "wizard-boxer"
+version = "0.1.0"
+description = "Clean, minimal, open-source and open-data AI text detector inspired by Pangram"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "tqdm>=4.66",
+    "datasets>=2.19",
+]
+
+[project.optional-dependencies]
+neural = [
+    "torch>=2.3",
+    "transformers>=4.46",
+    "safetensors>=0.4",
+]
+
+[tool.uv]
+package = false

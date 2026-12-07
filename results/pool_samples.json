@@ -1,0 +1,89 @@
+{
+  "reviews": {
+    "id": "reviews_000000",
+    "domain": "reviews",
+    "text": "dr. goldberg offers everything i look for in a general practitioner.  he's nice and easy to talk to without being patronizing; he's always on time in seeing his patients; he's affiliated with a top-notch hospital (nyu) which my parents have explained to me is very important in case something happens and you need surgery; and you can get referrals to see specialists without having to see him first.  really, what more do you need?  i'm sitting here trying to think of any complaints i have about him, but i'm really drawing a blank.",
+    "n_words": 93,
+    "meta": {
+      "rating": 5
+    }
+  },
+  "news": {
+    "id": "news_000000",
+    "domain": "news",
+    "text": "There's a surprising twist to Regina Willoughby's last season with Columbia City Ballet: It's also her 18-year-old daughter Melina's first season with the company. Regina, 40, will retire from the stage in March, just as her daughter starts her own career as a trainee. But for this one season, they're sharing the stage together.\nPerforming Side-By-Side In The Nutcracker\nRegina and Melina are not only dancing in the same Nutcracker this month, they're onstage at the same time: Regina is doing Snow Queen, while Melina is in the snow corps, and they're both in the Arabian divertissement. \"It's very surreal to be dancing it together,\" says Regina. \"I don't know that I ever thought Melina would take ballet this far.\"\nLeft: Regina and Melina with another company member post-snow scene in 2003. Right: The pair post-snow scene in 2017 (in the same theater)\nKeep reading at dancemagazine.com.",
+    "n_words": 147,
+    "meta": {
+      "title": "Daughter Duo is Dancing in The Same Company"
+    }
+  },
+  "wikipedia": {
+    "id": "wikipedia_000000",
+    "domain": "wikipedia",
+    "text": "Anarchism is a political philosophy and movement that is sceptical of authority and rejects all involuntary, coercive forms of hierarchy. Anarchism calls for the abolition of the state, which it holds to be unnecessary, undesirable, and harmful. As a historically left-wing movement, placed on the farthest left of the political spectrum, it is usually described alongside communalism and libertarian Marxism as the libertarian wing (libertarian socialism) of the socialist movement, and has a strong historical association with anti-capitalism and socialism.",
+    "n_words": 80,
+    "meta": {}
+  },
+  "qa": {
+    "id": "qa_000000",
+    "domain": "qa",
+    "text": "They're used interchangeably a lot. You'll get different answers from different resources, but the general consensus seems to be that woods are smaller than forests.\n\n>  A wood is an area covered in trees, larger than a grove or a copse. A forest is also an area covered in trees, but it is larger than a wood\n\n>  The U.S. National Vegetation Classification system differentiates them according to their densities: 25 to 60 percent of a a wood is covered by tree canopies, while 60 to 100 percent of a forest is canopied.",
+    "n_words": 93,
+    "meta": {
+      "question": "what's the difference between a forest and a wood?"
+    }
+  },
+  "creative": {
+    "id": "creative_000000",
+    "domain": "creative",
+    "text": "So many times have I walked on ruins, the remainings of places that I loved and got used to.. At first I was scared, each time I could feel my city, my current generation collapse, break into the black hole that thrives within it, I could feel humanity, the way I'm able to feel my body.. After a few hundred years, the pattern became obvious, no longer the war and damage that would devastate me over and over again in the far past was effecting me so dominantly.\nIt's funny, but I felt as if after gaining what I desired so long, what I have lived for my entire life, only then, when I achieved immortality I started truly aging.\n\n5 world wars have passed, and now they feel like a simple sickeness that would pass by every so often, I could no longer evaluate the individual human as a being of its own, the importance of mortals is merely the same as the importance of my skin cells; They are a part of a mechanism so much more advanced, a mechanism that is so dear to my fallen heart a mechanism that I have seen fall and rise so many times, a mechanism that when lost all of which it had, had me loosing my will to live, for the first time in all of my thousands years of existence.\n\nAcceptance, something so important. a skill that has proved itself worthy dozens of times, an ability that looks so easy to achieve, a gift, that I wasn't able to aquire in all my years, until now. When the ashes on the ground flew into the now empty air upon humanity's fall, I felt as if all of it's weight was crushing me. Ignorance took over and I searched years for a hope, a sign of the very same patterns that I used to watch reappear every hundred years, the very core of my will to exist that was now no more that I so strongly wish was.\n\nIf you have ever wondered if silence can drive people crazy, it can..\nI can't feel my legs, I have walked for days, just to hear the sound of gravel, crushed bones, crushed buildings and crushed civilizations under my steps to keep my sanity.. until I remembered, the day in my far past. The day of my rebirth, I took out of my pocket a small plastic box, with nine buttons and a small glass window. I couldn't believe this was our past, I couldn't believe how far we have been able to progress and yet, be destroyed by our own violence.\nI slowly dialed the number I was given, exactly 1729 years ago.\n\nI dropped a tear, a tear that was too slow to hit the ground as I got sucked into the darkness that emerged around me.\n\nA chill went through my spine as I saw my destiny rise above me, I could see the white teeth under the dark cloack...\n\n\"You have finally arrived\" He projected into my mind, with the most chilling cold and unhuman voice.\n\n\"I'm ready to obey\" I answered. I knew who was sitting infront of me, and it was time for me to obey him, after all these years of playing god, even I came to it.\n\nFunny isn't it? Even by achieving immortality, death, is inescapable.",
+    "n_words": 563,
+    "meta": {
+      "prompt": "You've finally managed to discover the secret to immortality. Suddenly, Death appears before you, hands you a business card, and says, \"When you realize living forever sucks, call this number, I've got a job offer for you.\""
+    }
+  },
+  "books": {
+    "id": "books_000000",
+    "domain": "books",
+    "text": "To estimate Addison at his real value we must regard him as the chief architect of Public Opinion in the eighteenth century. But here again we are met by an initial difficulty, because it has become almost a commonplace of contemporary criticism to represent the eighteenth century as a period of sheer destruction. It is tacitly assumed by a school of distinguished philosophical writers that we have arrived at a stage in the world's history in which it is possible to take a positive and scientific view of human affairs. As it is of course necessary that from such a system all belief in the supernatural shall be jealously excluded, it has not seemed impossible to write the history of Thought itself in the eighteenth century. And in tracing the course of this supposed continuous stream it is natural that all the great English writers of the period should be described as in one way or another helping to pull down, or vainly to strengthen, the theological barriers erected by centuries of bigotry against the irresistible tide of enlightened progress.\n\nIt would be of course entirely out of place to discuss here the merits of this new school of history. Those who consider that, whatever glimpses we may obtain of the law and order of the universe, man is, as he always has been and always will be, a mystery to himself, will hardly allow that the operations of the human spirit can be traced in the dissecting-room. But it is, in any case, obvious that to treat the great imaginative writers of any age as if they were only mechanical agents in an evolution of thought is to do them grave injustice. Such writers are, above all things, creative. Their first aim is to \"show the very age and body of the time his form and pressure.\" No work of the eighteenth century, composed in a consciously destructive spirit, has taken its place among the acknowledged classics of the language. Even the Tale of a Tub is to be regarded as a satire upon the aberrations of theologians from right reason, not upon the principles of Christianity itself. The Essay on Man has, no doubt, logically a tendency towards Deism, but nobody ever read the poem for the sake of its philosophy; and it is well known that Pope was much alarmed when it was pointed out to him that his conclusions might be represented as incompatible with the doctrines of revealed religion.\n\nThe truth indeed seems to be the exact converse of what is alleged by the scientific historians. So far from the eighteenth century in England being an age of destructive analysis, its energies were chiefly devoted to political, social, and literary reconstruction. Whatever revolution in faith and manners the English nation had undergone had been the work of the two preceding centuries, and though the historic foundations of society remained untouched, the whole form of the superstructure had been profoundly modified.",
+    "n_words": 495,
+    "meta": {
+      "book_id": "41496-8"
+    }
+  },
+  "scientific": {
+    "id": "scientific_000000",
+    "domain": "scientific",
+    "text": "Lattice work, exploring the Higgs mass triviality bound, seems to indicate that a strongly interacting scalar sector in the minimal standard model cannot exist while low energy QCD phenomenology seems to indicate that it could. We attack this puzzle using the 1/N expansion and discover a simple criterion for selecting a lattice action that is more likely to produce a heavy Higgs particle. Our large $N$ calculation suggests that the Higgs mass bound might be around $850 GeV$, which is about 30% higher than previously obtained.",
+    "n_words": 86,
+    "meta": {
+      "title": "How to Put a Heavier Higgs on the Lattice",
+      "categories": "hep-lat"
+    }
+  },
+  "student": {
+    "id": "student_000000",
+    "domain": "student",
+    "text": "Most people have been riding in cars there whole life and never once rode a bus. Knowing that it is bad of our planet Earth and yet we still do. But there are places and people who gave up their cars, whether it was for ever or just for one day. Many of us know that cars are partly responsible for Global warming and pollution, they are responsible for 12 percent because of gas emissions. The most polluted city in the world is Beijing, China. To avoid having that title of cities decided to take action.\n\nCities like Mexico City, Paris, and Bogata(Colombia), have certain days a week when certain cars can not be driven due to pollution that it may cause. To enforce this rule citizens will be fined if driving a vehicle that is not corresponding that day. However, citizens do have many other forms of transportation that are economical, buses and taxis are still in service every single day. Bogata has a population of 7 million, and they have a day called\n\nDay Without Cars that happens only once a year where absolutly no one is allowed to drive there own car with the exception of taxi and bus drivers. If you are found driving you will fined as well. Carlos Arturo Plaza claims that 'it is a good opportunity to take away stress and lower air pollution' as he rode a two-seated bicyle with his wife (paragraph 24, Car-Free Day Is Spinning Into A Big Hit In Bogota by Andrew Selsky). Recently two other Colombian Cities gave joined this Earth friendly event.\n\nVauban, Germany is a small town that is slowly growing because unlike most towns this one has no cars. There may be a few familys that own one car but they never use its only there for emergencys. In fact street parking, driveways and home garages are generally forbidden in this experimental new district (paragraph 2, In German Sburd, Life Goes On Without Cars by Elisabeth Rosenthal). 70% of the familys do not own a car, and 57% sold a car to move there. The citizens claim that when they did have a car they are always tense but with this new life style they are much happier and stress-free.\n\nWe are witnessing a long-term cultural shift. Every year few and fewer citizens are geting their licenses and few cars are being bought (paragraph 29, The End Of Car Culture by Elisabeth Rosenthal). It is now more common that many cannot afford a car because the prices are going up and you have to invest in it, plus car-pool is very popular. This cultural shift will be good for everyone and good for our planet. We need to take a much care and give so much to it because this planet that we call Earth is the reason that we are here.",
+    "n_words": 478,
+    "meta": {
+      "prompt": "Car-free cities",
+      "assignment": "Write an explanatory essay to inform fellow citizens about the advantages of limiting car usage. Your essay must be based on ideas and information that can be found in the passage set. Manage your time carefully so that you can read the passages; plan your response; write your response; and revise a",
+      "ell_status": "No"
+    }
+  },
+  "esl": {
+    "id": "esl_000000",
+    "domain": "esl",
+    "text": "I think that students would benefit from learning at home,because they wont have to change and get up early in the morning to shower and do there hair. taking only classes helps them because at there house they'll be pay more attention. they will be comfortable at home.\n\nThe hardest part of school is getting ready. you wake up go brush your teeth and go to your closet and look at your cloths. after you think you picked a outfit u go look in the mirror and youll either not like it or you look and see a stain. Then you'll have to change. with the online classes you can wear anything and stay home and you wont need to stress about what to wear.\n\nmost students usually take showers before school. they either take it before they sleep or when they wake up. some students do both to smell good. that causes them do miss the bus and effects on there lesson time cause they come late to school. when u have online classes u wont need to miss lessons cause you can get everything set up and go take a shower and when u get out your ready to go.\n\nwhen your home your comfortable and you pay attention. it gives then an advantage to be smarter and even pass there classmates on class work. public schools are difficult even if you try. some teacher dont know how to teach it in then way that students understand it. that causes students to fail and they may repeat the class.",
+    "n_words": 261,
+    "meta": {}
+  },
+  "email": {
+    "id": "email_005493",
+    "domain": "email",
+    "text": "Don, Hey, how's it going?  Gone fishing lately?  I talked to Kayne earlier today about a posting this guy is interested.  Kayne tells me you are the man with the opening.  I just wanted to forward this to you so you could take a look at.  Jay schedules gas for EES and is interested in your position.  I explained to him generally what the position is about, but things have changed.  He says he talked to Larry Campbell also. In fact, Larry might have talked to you about him already.  I haven't worked with him before, so I can't specifically vouch for his work ability (Larry can fill you in better in that area), but he does have good communications skills and is easy to get along with...(team player).  Also, he is an internal employee.   Attached below is his resume. John ---------------------- Forwarded by John Zurita/HOU/EES on 04/30/2001 03:29 PM --------------------------- Jay Blaine 04/24/2001 03:23 PM To: John Zurita/HOU/EES@EES cc: Subject: Job Posting 0000108727 Trader John, I am interested in the ENA East Power Service DE Trader position currently being posted under Kayne Coulter.  I was hoping you could speak with him about my interest and forward my resume.  Let me know what you think.  Thanks, Jay",
+    "n_words": 207,
+    "meta": {}
+  }
+}

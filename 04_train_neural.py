@@ -1,0 +1,401 @@
+"""Step 3b: Local Neural Feature Embedding & "Jev!" Style Classifier.
+
+This script implements two minimal neural models:
+  1. `--mode frozen` (fastest, ~seconds to train):
+       Extract L2-normalized mean-pooled embeddings from a local encoder
+       (default: `answerdotai/ModernBERT-base`, 149M params, long context),
+       and fit Logistic Regression on top.
+  2. `--mode finetune` (Open-Jev `noul` / Pangram style):
+       Fine-tune the encoder + a calibrated binary scalar head (`nn.Linear(H, 1)`)
+       with `BCEWithLogitsLoss`, outputting calibrated probabilities P(AI | text).
+       Supports `--unfreeze-last-k` to fine-tune only the top K transformer blocks
+       for fast local training on a Mac laptop (Apple Silicon MPS) or GPU.
+
+Usage:
+  # Mode 1: Frozen neural embeddings + linear probe (runs in seconds!)
+  .venv/bin/python 04_train_neural.py --mode frozen \
+      --train-human data/splits/train.jsonl --train-mirrors data/mirrors/pilot_train.jsonl \
+      --dev-human data/splits/dev.jsonl --dev-mirrors data/mirrors/pilot_dev.jsonl \
+      --out models/pilot_neural_frozen
+
+  # Mode 2: Lightweight encoder fine-tuning (Jev!-like calibrated binary head)
+  .venv/bin/python 04_train_neural.py --mode finetune --epochs 2 \
+      --train-human data/splits/train.jsonl --train-mirrors data/mirrors/pilot_train.jsonl \
+      --dev-human data/splits/dev.jsonl --dev-mirrors data/mirrors/pilot_dev.jsonl \
+      --out models/pilot_neural_finetune
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import joblib
+import numpy as np
+import torch
+import torch.nn as nn
+from sklearn.metrics import roc_auc_score
+from tqdm import tqdm
+from transformers import AutoModel, AutoTokenizer
+
+from data_utils import calibrate_thresholds, load_jsonl, load_paired_dataset
+
+# Default backbone: ModernBERT-base (149M params, native long context, Apache-2.0).
+# Also works with `microsoft/deberta-v3-base`, `distilroberta-base`, or Open-Jev backbones.
+DEFAULT_BACKBONE = "answerdotai/ModernBERT-base"
+DEFAULT_CACHE_DIR = Path("data/cache/embeddings")
+DEFAULT_C_MIN = 0.01
+DEFAULT_C_MAX = 1000.0
+DEFAULT_COARSE_POINTS = 9
+DEFAULT_FINE_POINTS = 9
+
+
+def _load_tune_c():
+    """Reuse the two-round bracketing C sweep defined in 03_train_bow.py."""
+    spec = importlib.util.spec_from_file_location("train_bow", Path(__file__).parent / "03_train_bow.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["train_bow"] = mod
+    spec.loader.exec_module(mod)
+    return mod.tune_C
+
+
+def pick_device(requested: str = "auto") -> torch.device:
+    """Pick the best working accelerator: CUDA (verified) -> Apple MPS -> CPU."""
+    if requested != "auto":
+        return torch.device(requested)
+    if torch.cuda.is_available():
+        try:
+            # Verify this PyTorch build actually has kernels for the installed GPU arch.
+            _ = (torch.zeros(1, device="cuda") + 1).item()
+            return torch.device("cuda")
+        except Exception:
+            print("Note: CUDA GPU detected but unsupported by this PyTorch build — falling back to CPU.")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def mean_pool(hidden_states: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
+    """Average token embeddings over non-padding tokens."""
+    mask = attention_mask.unsqueeze(-1).type_as(hidden_states)
+    summed = (hidden_states * mask).sum(dim=1)
+    counts = mask.sum(dim=1).clamp(min=1e-6)
+    return summed / counts
+
+
+class BinaryTextDetector(nn.Module):
+    """Minimal Open-Jev `noul`-style binary detector: Encoder -> MeanPool -> Linear(H, 1)."""
+
+    def __init__(self, backbone_name: str) -> None:
+        super().__init__()
+        self.encoder = AutoModel.from_pretrained(backbone_name)
+        hidden = self.encoder.config.hidden_size
+        self.dropout = nn.Dropout(0.1)
+        self.head = nn.Linear(hidden, 1)
+
+    def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
+        out = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
+        pooled = mean_pool(out.last_hidden_state, attention_mask)
+        return self.head(self.dropout(pooled)).squeeze(-1)
+
+
+@torch.no_grad()
+def extract_embeddings(
+    encoder: nn.Module,
+    tokenizer,
+    texts: list[str],
+    device: torch.device,
+    max_length: int = 512,
+    batch_size: int = 32,
+) -> np.ndarray:
+    """Run a loaded frozen encoder and return L2-normalized dense embeddings [N, H].
+
+    Sorts by text length before batching (then restores original order) so short
+    reviews/abstracts aren't padded to 512 tokens — a 2–3x free speedup.
+    """
+    encoder.eval()
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    sorted_texts = [texts[i] for i in order]
+    use_amp = device.type in ("cuda", "mps")
+    amp_dtype = torch.float16 if device.type == "cuda" else torch.bfloat16
+
+    chunks: list[np.ndarray] = []
+    for i in tqdm(range(0, len(sorted_texts), batch_size), desc="embed", unit="batch"):
+        batch = sorted_texts[i : i + batch_size]
+        enc = tokenizer(batch, padding=True, truncation=True, max_length=max_length, return_tensors="pt")
+        enc = {k: v.to(device) for k, v in enc.items()}
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            out = encoder(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"])
+            emb = mean_pool(out.last_hidden_state, enc["attention_mask"])
+            emb = torch.nn.functional.normalize(emb.float(), p=2, dim=-1)
+        chunks.append(emb.cpu().numpy())
+
+    packed = np.vstack(chunks)
+    restored = np.empty_like(packed)
+    for pos, orig_idx in enumerate(order):
+        restored[orig_idx] = packed[pos]
+    return restored
+
+
+@torch.no_grad()
+def predict_finetuned(
+    model: BinaryTextDetector,
+    tokenizer,
+    texts: list[str],
+    device: torch.device,
+    max_length: int = 512,
+    batch_size: int = 32,
+) -> np.ndarray:
+    """Return calibrated P(AI | text) probabilities for a fine-tuned detector."""
+    model.eval()
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    sorted_texts = [texts[i] for i in order]
+    use_amp = device.type in ("cuda", "mps")
+    amp_dtype = torch.float16 if device.type == "cuda" else torch.bfloat16
+
+    probs: list[np.ndarray] = []
+    for i in tqdm(range(0, len(sorted_texts), batch_size), desc="score", unit="batch", leave=False):
+        batch = sorted_texts[i : i + batch_size]
+        enc = tokenizer(batch, padding=True, truncation=True, max_length=max_length, return_tensors="pt")
+        with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+            logits = model(enc["input_ids"].to(device), enc["attention_mask"].to(device))
+        probs.append(torch.sigmoid(logits.float()).cpu().numpy())
+
+    packed = np.concatenate(probs)
+    restored = np.empty_like(packed)
+    for pos, orig_idx in enumerate(order):
+        restored[orig_idx] = packed[pos]
+    return restored
+
+
+def freeze_except_last_k(encoder: nn.Module, k: int) -> None:
+    """Optionally freeze all encoder layers except the last `k` transformer blocks."""
+    if k <= 0:
+        return  # k <= 0 means full fine-tuning (all layers unfrozen)
+    for p in encoder.parameters():
+        p.requires_grad = False
+    # Works across ModernBERT (`layers`), RoBERTa/DeBERTa (`encoder.layer`), DistilBERT (`transformer.layer`).
+    blocks = (
+        getattr(encoder, "layers", None)
+        or getattr(getattr(encoder, "encoder", None), "layer", None)
+        or getattr(getattr(encoder, "transformer", None), "layer", None)
+    )
+    if blocks is None:
+        raise RuntimeError("Could not locate transformer blocks for --unfreeze-last-k; use 0 for full fine-tune.")
+    for block in blocks[-k:]:
+        for p in block.parameters():
+            p.requires_grad = True
+    # Also unfreeze any final LayerNorm on top of the blocks.
+    for name, p in encoder.named_parameters():
+        if "final_norm" in name or "LayerNorm" in name.split(".")[-2:]:
+            p.requires_grad = True
+
+
+def _embedding_cache_path(cache_dir: Path, tag: str, backbone: str, max_length: int, texts: list[str]) -> Path:
+    """Build a deterministic cache path hashed over backbone, max_length, and exact texts."""
+    h = hashlib.sha256()
+    h.update(f"{backbone}|{max_length}|{len(texts)}".encode("utf-8"))
+    for t in texts:
+        h.update(f"{len(t)}:{t[:80]}|{t[-40:]}\n".encode("utf-8", errors="ignore"))
+    safe_name = backbone.replace("/", "__")
+    return cache_dir / f"{tag}_{safe_name}_L{max_length}_n{len(texts)}_{h.hexdigest()[:12]}.npy"
+
+
+def train_frozen(args, device: torch.device, train_texts, train_y, dev_h_texts, dev_a_texts) -> dict:
+    """Mode 1: Cached frozen neural embeddings + two-round bracketing C sweep on dev."""
+    cache_dir = Path(args.cache_dir) if args.cache_dir else None
+    if cache_dir is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # Lazily load the encoder only if at least one split misses the cache.
+    loaded: dict = {}
+
+    def get_embeddings(tag: str, texts: list[str]) -> np.ndarray:
+        if cache_dir is not None:
+            cpath = _embedding_cache_path(cache_dir, tag, args.backbone, args.max_length, texts)
+            if cpath.exists():
+                print(f"Loaded cached {tag} embeddings from {cpath}")
+                return np.load(cpath)
+        if "encoder" not in loaded:
+            print(f"Loading {args.backbone} on {device} to extract embeddings...")
+            loaded["tokenizer"] = AutoTokenizer.from_pretrained(args.backbone)
+            loaded["encoder"] = AutoModel.from_pretrained(args.backbone).to(device)
+        emb = extract_embeddings(
+            loaded["encoder"], loaded["tokenizer"], texts, device, args.max_length, args.batch_size
+        )
+        if cache_dir is not None:
+            np.save(cpath, emb)
+            print(f"Saved {tag} embeddings cache to {cpath}")
+        return emb
+
+    X_train = get_embeddings("train", train_texts)
+    X_dev_h = get_embeddings("dev_h", dev_h_texts)
+    X_dev_a = get_embeddings("dev_a", dev_a_texts)
+
+    tune_C = _load_tune_c()
+    dev_y_true = np.concatenate([np.zeros(X_dev_h.shape[0]), np.ones(X_dev_a.shape[0])])
+    coarse_grid = (
+        args.C_grid
+        if args.C_grid is not None
+        else [float(c) for c in np.geomspace(args.C_min, args.C_max, args.coarse_points)]
+    )
+    best, c_sweep = tune_C(coarse_grid, args.fine_points, X_train, train_y, X_dev_h, X_dev_a, dev_y_true)
+
+    dev_h_scores = best.clf.predict_proba(X_dev_h)[:, 1]
+    dev_a_scores = best.clf.predict_proba(X_dev_a)[:, 1]
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    joblib.dump(best.clf, args.out / "probe.joblib")
+    return {
+        "dev_h_scores": dev_h_scores,
+        "dev_a_scores": dev_a_scores,
+        "hidden_dim": int(X_train.shape[1]),
+        "C": round(float(best.C), 6),
+        "c_sweep": c_sweep,
+    }
+
+
+def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts, dev_a_texts) -> dict:
+    """Mode 2 (Option B): Lightweight encoder fine-tuning with BCEWithLogitsLoss."""
+    print(f"Fine-tuning {args.backbone} on {device} (epochs={args.epochs}, unfreeze_last_k={args.unfreeze_last_k})...")
+    tokenizer = AutoTokenizer.from_pretrained(args.backbone)
+    model = BinaryTextDetector(args.backbone).to(device)
+    freeze_except_last_k(model.encoder, args.unfreeze_last_k)
+
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total = sum(p.numel() for p in model.parameters())
+    print(f"  Trainable params: {trainable:,} / {total:,} ({100 * trainable / total:.1f}%)")
+
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=0.01)
+    loss_fn = nn.BCEWithLogitsLoss()
+
+    rng = np.random.default_rng(42)
+    n = len(train_texts)
+    steps_per_epoch = math.ceil(n / args.batch_size)
+    total_steps = steps_per_epoch * args.epochs
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, total_steps))
+
+    use_amp = device.type in ("cuda", "mps")
+    amp_dtype = torch.float16 if device.type == "cuda" else torch.bfloat16
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
+
+    for epoch in range(1, args.epochs + 1):
+        model.train()
+        order = rng.permutation(n)
+        running_loss = 0.0
+        pbar = tqdm(range(0, n, args.batch_size), desc=f"epoch {epoch}/{args.epochs}", unit="batch")
+        for start in pbar:
+            idx = order[start : start + args.batch_size]
+            batch_texts = [train_texts[i] for i in idx]
+            batch_y = torch.tensor(train_y[idx], dtype=torch.float32, device=device)
+
+            enc = tokenizer(batch_texts, padding=True, truncation=True, max_length=args.max_length, return_tensors="pt")
+            optimizer.zero_grad()
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                logits = model(enc["input_ids"].to(device), enc["attention_mask"].to(device))
+                loss = loss_fn(logits, batch_y)
+
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
+
+            running_loss += loss.item()
+            pbar.set_postfix(loss=f"{loss.item():.4f}")
+        print(f"  epoch {epoch} mean loss: {running_loss / max(1, steps_per_epoch):.4f}")
+
+    dev_h_scores = predict_finetuned(model, tokenizer, dev_h_texts, device, args.max_length, args.batch_size * 2)
+    dev_a_scores = predict_finetuned(model, tokenizer, dev_a_texts, device, args.max_length, args.batch_size * 2)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    torch.save(model.state_dict(), args.out / "weights.pt")
+    return {"dev_h_scores": dev_h_scores, "dev_a_scores": dev_a_scores, "trainable_params": trainable}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Train Neural Embedding / Open-Jev style AI detector.")
+    ap.add_argument("--mode", choices=["frozen", "finetune"], default="frozen")
+    ap.add_argument("--backbone", default=DEFAULT_BACKBONE)
+    ap.add_argument("--train-human", type=Path, nargs="+", required=True)
+    ap.add_argument("--train-mirrors", type=Path, nargs="+", required=True)
+    ap.add_argument("--dev-human", type=Path, required=True)
+    ap.add_argument("--dev-mirrors", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs")
+    ap.add_argument("--dev-human-limit", type=int, default=2000, help="Dev human docs for threshold calibration")
+    ap.add_argument("--max-length", type=int, default=512, help="Tokenizer max sequence length")
+    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR), help="Embedding cache dir for frozen mode (empty to disable)")
+    ap.add_argument("--C-min", type=float, default=DEFAULT_C_MIN, help="Lower bound of Round 1 log-spaced C grid (frozen mode)")
+    ap.add_argument("--C-max", type=float, default=DEFAULT_C_MAX, help="Upper bound of Round 1 log-spaced C grid (frozen mode)")
+    ap.add_argument("--coarse-points", type=int, default=DEFAULT_COARSE_POINTS, help="Number of points in Round 1 grid (frozen mode)")
+    ap.add_argument("--fine-points", type=int, default=DEFAULT_FINE_POINTS, help="Number of interior points in Round 2 grid (frozen mode)")
+    ap.add_argument("--C-grid", type=float, nargs="+", default=None, help="Explicit Round 1 C values (frozen mode)")
+    ap.add_argument("--epochs", type=int, default=2, help="Training epochs (finetune mode)")
+    ap.add_argument("--lr", type=float, default=3e-5, help="Learning rate (finetune mode)")
+    ap.add_argument("--unfreeze-last-k", type=int, default=4, help="Unfreeze last K encoder blocks (0 = all)")
+    ap.add_argument("--device", default="auto", help="auto | cuda | mps | cpu")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    device = pick_device(args.device)
+    train_texts, train_y, _ = load_paired_dataset(args.train_human, args.train_mirrors, max_pairs=args.max_pairs)
+    n_pairs = len(train_texts) // 2
+
+    dev_h_texts = [d["text"] for d in load_jsonl(args.dev_human, limit=args.dev_human_limit)]
+    dev_a_texts = [d["text"] for d in load_jsonl(args.dev_mirrors)]
+
+    print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device}")
+    print(f"Train: {len(train_texts):,} docs ({n_pairs:,} pairs) | Dev: {len(dev_h_texts):,} human / {len(dev_a_texts):,} AI")
+
+    if args.mode == "frozen":
+        info = train_frozen(args, device, train_texts, train_y, dev_h_texts, dev_a_texts)
+    else:
+        info = train_finetune(args, device, train_texts, train_y, dev_h_texts, dev_a_texts)
+
+    dev_h_scores = info.pop("dev_h_scores")
+    dev_a_scores = info.pop("dev_a_scores")
+    thresholds = calibrate_thresholds(dev_h_scores, target_fprs=(0.01, 0.001))
+    dev_auc = float(roc_auc_score(
+        np.concatenate([np.zeros(len(dev_h_scores)), np.ones(len(dev_a_scores))]),
+        np.concatenate([dev_h_scores, dev_a_scores]),
+    ))
+    dev_metrics = {
+        key: {
+            "threshold": round(thr, 5),
+            "dev_fpr": round(float((dev_h_scores >= thr).mean()), 5),
+            "dev_recall": round(float((dev_a_scores >= thr).mean()), 5),
+        }
+        for key, thr in thresholds.items()
+    }
+
+    elapsed = round(time.time() - t0, 1)
+    meta = {
+        "model_type": f"neural-{args.mode}",
+        "backbone": args.backbone,
+        "max_length": args.max_length,
+        "device": str(device),
+        "n_train_pairs": n_pairs,
+        "train_seconds": elapsed,
+        "dev_auc": round(dev_auc, 5),
+        "thresholds": thresholds,
+        "dev_metrics": dev_metrics,
+        **info,
+    }
+    (args.out / "meta.json").write_text(json.dumps(meta, indent=2))
+
+    print(f"\nDone in {elapsed}s | Dev ROC-AUC: {dev_auc:.4f}")
+    for key, m in dev_metrics.items():
+        print(f"  {key:10s}  thr={m['threshold']:.4f}  dev_fpr={m['dev_fpr']:.5f}  dev_recall={m['dev_recall']:.4f}")
+    print(f"Saved model to {args.out}/")
+
+
+if __name__ == "__main__":
+    main()

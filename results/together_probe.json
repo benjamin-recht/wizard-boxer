@@ -1,0 +1,483 @@
+{
+  "total_chat_models": 182,
+  "batch_api": "HTTP 200 (available)",
+  "skipped_non_serverless": 46,
+  "probe_cost_usd": 0.023865,
+  "live_serverless": [
+    {
+      "id": "arize-ai/qwen-2-1.5b-instruct",
+      "org": "arize-ai",
+      "context_length": 32768,
+      "input_per_m": 0.1,
+      "output_per_m": 0.1,
+      "status": "OK",
+      "best_flag": "default",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee beans release a rich, complex aroma that is both invigorating and soothing to the senses.",
+        "reasoning_present": false,
+        "prompt_tokens": 31,
+        "completion_tokens": 24
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee beans release a rich, complex aroma that is both invigorating and soothing to the senses.",
+        "reasoning_present": false,
+        "prompt_tokens": 31,
+        "completion_tokens": 24
+      }
+    },
+    {
+      "id": "Qwen/Qwen3.5-9B",
+      "org": "Qwen",
+      "context_length": 262144,
+      "input_per_m": 0.17,
+      "output_per_m": 0.25,
+      "status": "OK",
+      "best_flag": "thinking=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "",
+        "reasoning_present": true,
+        "prompt_tokens": 22,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases aromatic oils and volatile compounds that were previously locked inside the solid beans. This immediate exposure to air triggers our sense of smell, creating a rich and inviting fragrance.",
+        "reasoning_present": false,
+        "prompt_tokens": 24,
+        "completion_tokens": 38
+      }
+    },
+    {
+      "id": "Qwen/Qwen3.8-Flash",
+      "org": "Qwen",
+      "context_length": 1000000,
+      "input_per_m": 0.15,
+      "output_per_m": 0.47,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Freshly ground coffee releases hundreds of volatile aroma compounds created during roasting. Grinding also increases surface area, letting those fragrant oils reach your nose quickly.",
+        "reasoning_present": true,
+        "prompt_tokens": 73,
+        "completion_tokens": 90
+      },
+      "best": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Grinding coffee beans releases volatile aromatic compounds that were previously trapped within the cellular structure. These fragrant oils rapidly evaporate into the air, creating an intense and complex scent profile.",
+        "reasoning_present": false,
+        "prompt_tokens": 37,
+        "completion_tokens": 36
+      }
+    },
+    {
+      "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
+      "org": "nvidia",
+      "context_length": 262144,
+      "input_per_m": 0.15,
+      "output_per_m": 0.5,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "",
+        "reasoning_present": true,
+        "prompt_tokens": 28,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Grinding coffee beans ruptures cell walls, releasing volatile aromatic oils. These compounds instantly vaporize, creating the rich, complex scent we love.",
+        "reasoning_present": false,
+        "prompt_tokens": 28,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "id": "zai-org/GLM-5.3-Flash",
+      "org": "zai-org",
+      "context_length": 1048575,
+      "input_per_m": 0.15,
+      "output_per_m": 0.5,
+      "status": "OK",
+      "best_flag": "reasoning_effort=low",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "",
+        "reasoning_present": true,
+        "prompt_tokens": 24,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases volatile aromatic compounds that were previously locked inside the whole beans, and grinding dramatically increases their surface area so they evaporate into the air. These compounds\u2014many of them the same molecules found in flowers, fruits, and roasted nuts\u2014trigger our olfactory receptors, creating that rich, inviting aroma.",
+        "reasoning_present": false,
+        "prompt_tokens": 24,
+        "completion_tokens": 66
+      }
+    },
+    {
+      "id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "org": "MiniMaxAI",
+      "context_length": 1048576,
+      "input_per_m": 0.15,
+      "output_per_m": 0.6,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases aromatic compounds and fragrant oils trapped inside the beans. Grinding increases the surface area, letting these volatiles escape into the air and creating a rich, inviting aroma.",
+        "reasoning_present": true,
+        "prompt_tokens": 190,
+        "completion_tokens": 173
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding releases aromatic compounds trapped inside the beans. The act of brewing carries these volatile aromas through the air, where your nose detects them.",
+        "reasoning_present": false,
+        "prompt_tokens": 186,
+        "completion_tokens": 35
+      }
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "org": "openai",
+      "context_length": 131072,
+      "input_per_m": 0.15,
+      "output_per_m": 0.6,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases a burst of volatile oils and aromatic compounds that were sealed inside the beans, creating a rich, complex bouquet. The rapid exposure of these freshly liberated molecules to air triggers our olfactory receptors, making the scent instantly appealing.",
+        "reasoning_present": true,
+        "prompt_tokens": 77,
+        "completion_tokens": 89
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases a burst of volatile aromatic compounds\u2014such as aldehydes, ketones, and furans\u2014created during roasting, which instantly stimulate our olfactory receptors. Because these fragrant molecules are highly soluble in air, they reach our noses before they can degrade, giving the characteristic, inviting scent of coffee.",
+        "reasoning_present": false,
+        "prompt_tokens": 77,
+        "completion_tokens": 80
+      }
+    },
+    {
+      "id": "ricursive-ai/Ripple-65B-Preview",
+      "org": "ricursive-ai",
+      "context_length": 131072,
+      "input_per_m": 0.2,
+      "output_per_m": 0.6,
+      "status": "OK",
+      "best_flag": "default",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures coffee cells and releases aromatic oils and volatile compounds that were sealed inside the beans. Those compounds reach your nose quickly and trigger the pleasant, roasted scent you associate with coffee, while also signaling freshness to your brain.",
+        "reasoning_present": false,
+        "prompt_tokens": 20,
+        "completion_tokens": 53
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures coffee cells and releases aromatic oils and volatile compounds that were sealed inside the beans. Those compounds reach your nose quickly and trigger the pleasant, roasted scent you associate with coffee, while also signaling freshness to your brain.",
+        "reasoning_present": false,
+        "prompt_tokens": 20,
+        "completion_tokens": 53
+      }
+    },
+    {
+      "id": "thinkingmachines/Inkling-2-Small",
+      "org": "thinkingmachines",
+      "context_length": 1048576,
+      "input_per_m": 0.3,
+      "output_per_m": 1.0,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Grinding ruptures roasted coffee cells and exposes a",
+        "reasoning_present": true,
+        "prompt_tokens": 30,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because it releases a complex blend of volatile aromatic compounds and oils that are usually locked inside the bean. These escaping fragrances create a rich, intoxicating aroma that signals both freshness and flavor.",
+        "reasoning_present": false,
+        "prompt_tokens": 28,
+        "completion_tokens": 56
+      }
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "org": "deepseek-ai",
+      "context_length": 1048576,
+      "input_per_m": 0.3,
+      "output_per_m": 1.2,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures the bean\u2019s cells and releases volatile aroma compounds and oils that were trapped inside. Those compounds\u2014many formed during roasting, such as fru",
+        "reasoning_present": true,
+        "prompt_tokens": 42,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases volatile aromatic compounds\u2014including fruity, floral, and nutty notes\u2014that were previously trapped inside the bean's cellular structure. These compounds oxidize and dissipate quickly, which is why the aroma is most intense right after grinding.",
+        "reasoning_present": false,
+        "prompt_tokens": 16,
+        "completion_tokens": 53
+      }
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "org": "deepseek-ai",
+      "context_length": 1048576,
+      "input_per_m": 0.3,
+      "output_per_m": 1.2,
+      "status": "OK",
+      "best_flag": "thinking=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures the beans\u2019 cells and releases volatile aroma compounds\u2014especially oils and roasted-smell molecules\u2014that were trapped inside. The greatly increased surface area lets these compounds evaporate quickly into the air and reach your nose, producing a concentrated, fresh aroma.",
+        "reasoning_present": true,
+        "prompt_tokens": 42,
+        "completion_tokens": 178
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases volatile aromatic compounds\u2014including oils and esters\u2014that were previously trapped inside the bean and rapidly oxidize and evaporate into the air. These airborne molecules reach the olfactory receptors, producing the rich, distinctive aroma we perceive as coffee's smell.",
+        "reasoning_present": false,
+        "prompt_tokens": 16,
+        "completion_tokens": 54
+      }
+    },
+    {
+      "id": "reflection/Beam-1.0-501B-A23B",
+      "org": "reflection",
+      "context_length": 1048576,
+      "input_per_m": 0.4,
+      "output_per_m": 1.2,
+      "status": "OK",
+      "best_flag": "reasoning.enabled=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Grinding ruptures the coffee\u2019s cells, releasing trapped volatile aromatic compounds. Those molecules reach your nose and stimulate receptors linked to rich, roasted, sweet notes.",
+        "reasoning_present": true,
+        "prompt_tokens": 58,
+        "completion_tokens": 161
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding releases volatile aromatic compounds locked inside roasted beans. Those compounds quickly reach the nose and signal warmth, richness, and flavor before brewing even begins.",
+        "reasoning_present": true,
+        "prompt_tokens": 58,
+        "completion_tokens": 132
+      }
+    },
+    {
+      "id": "Qwen/Qwen3.7-Plus",
+      "org": "Qwen",
+      "context_length": 1000000,
+      "input_per_m": 0.32,
+      "output_per_m": 1.28,
+      "status": "OK",
+      "best_flag": "reasoning.enabled=false",
+      "default": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Grinding coffee beans shatters their cellular structure, instantly releasing a concentrated burst of trapped volatile oils and aromatic gases. These complex compounds rapidly evaporate and stimulate the olfactory receptors, triggering a deeply comforting and energizing sensory response.",
+        "reasoning_present": true,
+        "prompt_tokens": 22,
+        "completion_tokens": 1351
+      },
+      "best": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Grinding fractures the beans' cellular structure, instantly releasing hundreds of volatile aromatic compounds that were previously trapped inside. This sudden burst of fragrance creates a rich, complex scent profile that is most potent immediately after the grind.",
+        "reasoning_present": false,
+        "prompt_tokens": 24,
+        "completion_tokens": 43
+      }
+    },
+    {
+      "id": "meta-models/Muse-Glimmer-30B",
+      "org": "meta-models",
+      "context_length": 131072,
+      "input_per_m": 0.35,
+      "output_per_m": 1.5,
+      "status": "OK",
+      "best_flag": "reasoning_effort=none",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "",
+        "reasoning_present": false,
+        "prompt_tokens": 68,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures cells and releases hundreds of volatile aromatic compounds trapped in the beans. The increased surface area exposes those compounds to air, letting you inhale intense notes of chocolate, fruit and roasted nuts instantly.",
+        "reasoning_present": true,
+        "prompt_tokens": 68,
+        "completion_tokens": 111
+      }
+    },
+    {
+      "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+      "org": "deepseek-ai",
+      "context_length": 1048576,
+      "input_per_m": 0.6,
+      "output_per_m": 2.4,
+      "status": "OK",
+      "best_flag": "reasoning.enabled=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee smells good because grinding ruptures the beans and massively increases surface area, releasing trapped volatile aromatic oils and compounds into the air. These aroma molecules are fragile and dissipate quickly, so the scent is strongest right after grinding.",
+        "reasoning_present": true,
+        "prompt_tokens": 42,
+        "completion_tokens": 180
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases volatile aromatic compounds\u2014including aldehydes, ketones, and furans\u2014that were previously trapped inside the bean's cellular structure. These compounds evaporate readily and reach your olfactory receptors, producing the rich, complex scent we associate with fresh coffee.",
+        "reasoning_present": false,
+        "prompt_tokens": 16,
+        "completion_tokens": 56
+      }
+    },
+    {
+      "id": "tencent/Hy4",
+      "org": "tencent",
+      "context_length": 1048576,
+      "input_per_m": 0.834,
+      "output_per_m": 2.5010000000000003,
+      "status": "OK",
+      "best_flag": "thinking=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "",
+        "reasoning_present": true,
+        "prompt_tokens": 33,
+        "completion_tokens": 200
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Grinding ruptures coffee\u2019s cell walls, instantly releasing trapped volatile aromatics like furans, pyrazines, and esters that were locked inside the whole bean. Those compounds hit your olfactory receptors within seconds, before oxidation and degassing flatten the bright, roasted-sweet bouquet.",
+        "reasoning_present": false,
+        "prompt_tokens": 36,
+        "completion_tokens": 59
+      }
+    },
+    {
+      "id": "stepfun-ai/Step-5",
+      "org": "stepfun-ai",
+      "context_length": 1048576,
+      "input_per_m": 1.0,
+      "output_per_m": 2.7,
+      "status": "OK",
+      "best_flag": "reasoning_effort=low",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Grinding coffee ruptures its cells and releases volatile aromatic compounds formed during roasting, including fruity, floral, and toasty notes. These compounds reach your nose quickly, but oxidation and staling make the aroma fade over time.",
+        "reasoning_present": true,
+        "prompt_tokens": 23,
+        "completion_tokens": 174
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases a burst of aromatic compounds formed during roasting, including nutty, caramel-like, and floral notes. Grinding exposes more surface area, allowing those volatile aromas to escape rapidly and reach your nose.",
+        "reasoning_present": false,
+        "prompt_tokens": 33,
+        "completion_tokens": 47
+      }
+    },
+    {
+      "id": "Qwen/Qwen3.6-Plus",
+      "org": "Qwen",
+      "context_length": 1000000,
+      "input_per_m": 0.5,
+      "output_per_m": 3.0,
+      "status": "OK",
+      "best_flag": "thinking=false",
+      "default": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Grinding shatters roasted beans, instantly releasing hundreds of trapped volatile compounds that form coffee\u2019s rich, signature scent. This sudden exposure of fresh oils and caramelized sugars creates an intense, complex aroma that rapidly fades once oxidation begins.",
+        "reasoning_present": true,
+        "prompt_tokens": 22,
+        "completion_tokens": 886
+      },
+      "best": {
+        "ok": true,
+        "stream_only": true,
+        "content": "Grinding ruptures the bean\u2019s cellular structure, instantly releasing hundreds of volatile aromatic compounds that were previously trapped inside. This sudden burst of fragrant oils and gases creates the intense, inviting scent associated with fresh coffee.",
+        "reasoning_present": false,
+        "prompt_tokens": 24,
+        "completion_tokens": 43
+      }
+    },
+    {
+      "id": "elorian-labs/glimpse-1.0",
+      "org": "elorian-labs",
+      "context_length": 262144,
+      "input_per_m": 0.6,
+      "output_per_m": 3.0,
+      "status": "OK",
+      "best_flag": "thinking=false",
+      "default": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly grinding coffee breaks beans into tiny particles, releasing a burst of volatile aromatic compounds trapped inside. These compounds reach your nose immediately, creating the rich, inviting smell of fresh coffee.",
+        "reasoning_present": true,
+        "prompt_tokens": 64,
+        "completion_tokens": 90
+      },
+      "best": {
+        "ok": true,
+        "stream_only": false,
+        "content": "Freshly ground coffee releases a burst of volatile aromatic compounds that were previously locked inside the intact beans. This rapid oxidation and release of gases creates an intense, inviting fragrance that defines the coffee's fresh aroma.",
+        "reasoning_present": false,
+        "prompt_tokens": 24,
+        "completion_tokens": 42
+      }
+    }
+  ]
+}

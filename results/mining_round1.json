@@ -1,0 +1,69 @@
+{
+  "total_scored": 486207,
+  "threshold_key": "thr_0.5",
+  "cap_per_domain": 5000,
+  "per_model_fps": {
+    "r0_ft_38413": 4769,
+    "r0_bow_38413": 5872
+  },
+  "total_union_fps_raw": 9631,
+  "total_harvested": 9631,
+  "est_mirror_cost_usd": 3.56,
+  "elapsed_seconds": 2661.1,
+  "by_domain": {
+    "books": {
+      "scored": 67500,
+      "raw_fps": 612,
+      "raw_fpr": 0.00907,
+      "kept": 612
+    },
+    "creative": {
+      "scored": 67500,
+      "raw_fps": 1015,
+      "raw_fpr": 0.01504,
+      "kept": 1015
+    },
+    "esl": {
+      "scored": 2425,
+      "raw_fps": 6,
+      "raw_fpr": 0.00247,
+      "kept": 6
+    },
+    "news": {
+      "scored": 67500,
+      "raw_fps": 528,
+      "raw_fpr": 0.00782,
+      "kept": 528
+    },
+    "qa": {
+      "scored": 67500,
+      "raw_fps": 1580,
+      "raw_fpr": 0.02341,
+      "kept": 1580
+    },
+    "reviews": {
+      "scored": 67500,
+      "raw_fps": 674,
+      "raw_fpr": 0.00999,
+      "kept": 674
+    },
+    "scientific": {
+      "scored": 67500,
+      "raw_fps": 1205,
+      "raw_fpr": 0.01785,
+      "kept": 1205
+    },
+    "student": {
+      "scored": 11282,
+      "raw_fps": 22,
+      "raw_fpr": 0.00195,
+      "kept": 22
+    },
+    "wikipedia": {
+      "scored": 67500,
+      "raw_fps": 3989,
+      "raw_fpr": 0.0591,
+      "kept": 3989
+    }
+  }
+}

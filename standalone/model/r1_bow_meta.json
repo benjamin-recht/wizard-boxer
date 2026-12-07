@@ -1,0 +1,9 @@
+{
+  "model_type": "bow",
+  "n_train_pairs": 47254,
+  "thresholds": {
+    "thr_0.5": 0.5,
+    "fpr_0.01": 0.5,
+    "fpr_0.001": 0.7292122469857576
+  }
+}
