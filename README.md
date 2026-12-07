@@ -1,8 +1,12 @@
-# Wizard Boxer (Open Pangram)
+# Wizard Boxer (A cheap, open AI text detector)
 
-A clean, minimal, open-source and open-data reimplementation of the [Pangram](https://arxiv.org/abs/2402.14873) AI text detection pipeline (synthetic mirrors + hard-negative mining). Built both to **run out of the box** and to serve as a **readable, end-to-end tutorial** runnable on an Apple Silicon laptop or a remote GPU server.
+Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](http://pangram.com) AI text detector. I used Google Neon to mimic the pipeline proposed in the original [Pangram paper](arxiv.org/abs/2402.14873). The main components are "synthetic mirrors" to build a set of matched pairs of human and AI text for training and hard-negative mining, a reinforcement learning step where we retrain the classifier on human examples it labels incorrectly.
 
-Training our final Round 1 detectors on `47,254` paired pre-2022 human + open-weights AI mirrors cost **`$16.53`** in Together AI API calls (`$22.79` total across the entire project including pilots and frontier evaluation probes).
+This repo provides a script that runs out of the box and also serves as a readable, end-to-end tutorial runnable on an Apple Silicon laptop or a remote GPU server.
+
+Training our final Round 1 detectors on `47,254` paired pre-2022 human + open-weights AI mirrors cost **`$16.53`** in Together AI API calls.
+
+Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). It's surprisingly not bad!
 
 ---
 
@@ -43,7 +47,7 @@ Each step is one short, linear Python file:
 | `03_train_bow.py` | Word (1-2g) + character (`char_wb` 3-5g) TF-IDF + L2 Logistic Regression with two-round bracketing `C` sweep on `dev`. |
 | `04_train_neural.py` | Local `ModernBERT-base` classifier: `--mode frozen` (cached embeddings + `C` sweep) and `--mode finetune` (last-K blocks + calibrated scalar head). |
 | `05_mine_hard_negatives.py` | Stream all 486,207 `mining.jsonl` human docs and harvest false positives for Pangram Algorithm 1 hard-negative mining. |
-| `06_evaluate.py` | Unified evaluator for `bow`, `neural-frozen`, and `neural-finetune` across golden holdout, per-domain/ESL fairness, unseen generators, and OOD Enron. |
+| `06_evaluate.py` | Unified evaluator for `bow`, `neural-frozen`, and `neural-finetune` across holdout, per-domain/ESL fairness, unseen generators, and OOD Enron. |
 | `07_eval_editlens.py` | Zero-shot benchmark on Pangram's public `pangram/editlens_iclr` dataset (binary + AI-edited co-written splits). |
 | `08_probe_frontier.py` | Zero-shot evaluation probe on live closed frontier models (`claude-sonnet-5-5`, `gpt-5.5`, `gemini-3.5-flash`). |
 | `predict.py` | CLI scorer for any saved tutorial checkpoint in `models/`. |
@@ -56,25 +60,25 @@ Neither `r1_bow` nor `r1_ft` was trained on any Anthropic, OpenAI, Google, or Ed
 
 ### Holdout, OOD, and Unseen Open-Weights Models (`results/round1_summary.md`)
 
-| Detector | Golden FPR `108k` (`@0.5` / `@0.1%` cal) | OOD Enron `15k` FPR | ESL `586` / News `15k` FPR (`@0.1%` cal) | In-Roster AI Rec (`@0.1%` cal / AUC) | Unseen Open AI Rec (`@0.1%` cal / AUC) |
+| Detector | FPR `108k` (`@0.5` / `@0.1%` cal) | OOD Enron `15k` FPR | ESL `586` / News `15k` FPR (`@0.1%` cal) | In-Roster AI Rec (`@0.1%` cal / AUC) | Unseen Open AI Rec (`@0.1%` cal / AUC) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`r1_bow`** (TF-IDF + L2 LR) | `0.236%` / `0.073%` | `0.007%` | `0.000%` / `0.013%` | `95.1%` / `0.9990` | `94.3%` / `0.9980` |
 | **`r1_ft`** (`ModernBERT-base`, last 4 blocks) | `0.133%` / `0.095%` | **`0.000%`** | **`0.000%`** / **`0.000%`** | **`98.3%`** / **`0.9999`** | **`97.3%`** / **`0.9995`** |
 
-### Zero-Shot External & Frontier Benchmarks
+### External & Closed-Weight Benchmarks
 
 - **Public `pangram/editlens_iclr` (`test`, 6,041 docs — Claude Sonnet 4, GPT-4.1, Gemini 2.5 Flash):**
   - `r1_ft`: Binary **ROC-AUC `0.9988`**, **F1 `95.4%`** (`0.05%` human FPR, `91.2%` AI recall `@0.5`; exceeds the EditLens paper's `94.7%` binary baseline zero-shot). AI-edited AUC `0.9202`, Spearman `0.8446` vs. `soft_ngrams_score`.
   - `r1_bow`: Binary **ROC-AUC `0.9976`**, **F1 `95.9%`** (`0.30%` human FPR, `92.4%` AI recall `@0.5`).
-- **2026 Frontier Closed-Model Probe (`results/eval_frontier_probe.json`, vs. 20k Golden holdout):**
+- **2026 Closed-Model Probe (`results/eval_frontier_probe.json`, vs. 20k holdout):**
   - `r1_ft` (`@0.1%` cal): `gemini-3.5-flash` **`100.0%`** (AUC `1.0000`), `gpt-5.5` **`96.0%`** (AUC `0.9999`), `claude-sonnet-5-5` **`88.0%`** (AUC `0.9986`).
-  - Simple 50/50 average of `r1_bow + r1_ft` (`@0.5`): cuts 20k Golden FPR from `0.130%` to **`0.075%`** while lifting Claude 5.5 (`90%` -> `92%`) and GPT-5.5 (`97%` -> `98%`).
+  - Simple 50/50 average of `r1_bow + r1_ft` (`@0.5`): cuts 20k FPR from `0.130%` to **`0.075%`** while lifting Claude 5.5 (`90%` -> `92%`) and GPT-5.5 (`97%` -> `98%`).
 
 ### Key Empirical Lessons
 
 1. **Anti-shortcut hygiene matters more than model size.** Typographic curly apostrophes (`’`), ELI5 `_URL_` links, PTB spacing, and Gutenberg `_italics_` create massive spurious shortcuts unless normalized identically across human and AI text.
 2. **Bag-of-Words beats ModernBERT below ~5k pairs; fine-tuning wins above ~7k.** On our 18-point scaling curve (`results/round0_scaling_summary.md`), fine-tuning the last 4 transformer blocks jumps from `69.4%` (tuned frozen probe) to `97.1%` recall `@0.1%` FPR at 38k pairs.
-3. **One round of hard-negative mining (`$2.14`) cuts Golden FPR by 5-7x.** Mining 9,631 false positives across 486k human docs dropped `r1_ft` Golden FPR from `0.91%` to `0.13%` (`@0.5`) while lifting unseen `Kimi-K3.1-Pro` recall from `88.3%` to `93.5%`.
+3. **One round of hard-negative mining (`$2.14`) cuts FPR by 5-7x.** Mining 9,631 false positives across 486k human docs dropped `r1_ft` FPR from `0.91%` to `0.13%` (`@0.5`) while lifting unseen `Kimi-K3.1-Pro` recall from `88.3%` to `93.5%`.
 
 ---
 
@@ -135,7 +139,7 @@ For editing locally and running heavy jobs on a remote GPU machine, set `REMOTE_
     --dev-human data/splits/dev.jsonl --dev-mirrors data/mirrors/round0_dev.jsonl \
     --out models/r1_ft
 
-# 6. Evaluate on full 108k golden holdout + 15k OOD Enron + EditLens + Frontier probe
+# 6. Evaluate on full 108k holdout + 15k OOD Enron + EditLens + Frontier probe
 .venv/bin/python 06_evaluate.py --model models/r1_ft \
     --golden data/splits/golden.jsonl --golden-limit 0 \
     --ai-eval data/mirrors/round0_dev.jsonl --ai-heldout data/mirrors/round0_heldout.jsonl \
@@ -163,7 +167,7 @@ For editing locally and running heavy jobs on a remote GPU machine, set `REMOTE_
 
 ## Limitations
 
-- **False positives are ~10x higher than commercial production Pangram:** our `0.095%` Golden FPR (`~1 in 1,050`, with `45%` of FPs in `wikipedia`) trails Pangram 4.1's advertised `0.009%` (`~1 in 11,000`), which uses multiple mining rounds over millions of documents and closed-model training data.
+- **False positives are ~10x higher than commercial production Pangram:** our `0.095%` FPR (`~1 in 1,050`, with `45%` of FPs in `wikipedia`) trails Pangram 4.1's advertised `0.009%` (`~1 in 11,000`), which uses multiple mining rounds over millions of documents and closed-model training data.
 - **Zero-shot Claude gap:** `claude-sonnet-5-5` recall is `88.0%` `@0.1%` FPR (`AUC 0.9986`) because no Anthropic samples were used in training.
 - **English prose (50+ words) & pure binary labels:** short snippets (<50 words), non-English text, and lightly AI-edited human drafts are outside the training distribution. Treat detector probabilities as a weak signal, never standalone proof of authorship.
 
