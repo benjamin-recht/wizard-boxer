@@ -325,7 +325,7 @@ def main() -> None:
     ap.add_argument("--backbone", default=DEFAULT_BACKBONE)
     ap.add_argument("--train-human", type=Path, nargs="+", required=True)
     ap.add_argument("--train-mirrors", type=Path, nargs="+", required=True)
-    ap.add_argument("--dev-human", type=Path, required=True)
+    ap.add_argument("--dev-human", type=Path, nargs="+", required=True)
     ap.add_argument("--dev-mirrors", type=Path, nargs="+", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs")
@@ -356,7 +356,7 @@ def main() -> None:
     n_pairs = len(train_texts) // 2
 
     dev_limit = None if args.dev_human_limit <= 0 else args.dev_human_limit
-    dev_h_texts = [d["text"] for d in load_jsonl(args.dev_human, limit=dev_limit, mask_digits=args.mask_digits)]
+    dev_h_texts = [d["text"] for p in args.dev_human for d in load_jsonl(p, limit=dev_limit, mask_digits=args.mask_digits)]
     dev_a_texts = [d["text"] for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits)]
 
     print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device} | mask_digits={args.mask_digits} | soft_labels={use_soft}")
@@ -369,7 +369,7 @@ def main() -> None:
 
     dev_h_scores = info.pop("dev_h_scores")
     dev_a_scores = info.pop("dev_a_scores")
-    thresholds = calibrate_thresholds(dev_h_scores, target_fprs=(0.01, 0.001))
+    thresholds = calibrate_thresholds(dev_h_scores, target_fprs=(0.01, 0.001, 0.0001))
     dev_auc = float(roc_auc_score(
         np.concatenate([np.zeros(len(dev_h_scores)), np.ones(len(dev_a_scores))]),
         np.concatenate([dev_h_scores, dev_a_scores]),

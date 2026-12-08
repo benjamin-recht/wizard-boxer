@@ -125,7 +125,8 @@ def write_samples_md(path: Path, mined: list[dict], per_domain: int = 2) -> None
 def main() -> None:
     ap = argparse.ArgumentParser(description="Mine false-positive hard negatives from the human mining pool.")
     ap.add_argument("--models", type=Path, nargs="+", required=True, help="One or more Round 0 model dirs")
-    ap.add_argument("--mining", type=Path, default=Path("data/splits/mining.jsonl"))
+    ap.add_argument("--mining", type=Path, nargs="+", default=[Path("data/splits/mining.jsonl")])
+    ap.add_argument("--exclude", type=Path, nargs="+", default=None, help="Previously mined JSONLs to skip")
     ap.add_argument("--out", type=Path, required=True, help="Output JSONL of harvested hard negatives")
     ap.add_argument("--report", type=Path, required=True, help="Output JSON mining summary")
     ap.add_argument("--samples", type=Path, default=None, help="Optional Markdown file of sample FPs")
@@ -146,13 +147,27 @@ def main() -> None:
         print(f"Loaded {name} ({meta['model_type']}) | threshold ({args.threshold_key}) = {thr:.4f}")
         scorers.append((name, thr, score_fn))
 
+    exclude_ids: set[str] = set()
+    if args.exclude:
+        for ep in args.exclude:
+            if ep.exists():
+                for line in ep.open(encoding="utf-8"):
+                    if line.strip():
+                        exclude_ids.add(json.loads(line)["id"])
+    if exclude_ids:
+        print(f"Excluding {len(exclude_ids):,} previously mined document IDs")
+
     total_scored = 0
     per_model_fps: dict[str, int] = defaultdict(int)
     per_domain_scored: dict[str, int] = defaultdict(int)
     fps_by_domain: dict[str, list[dict]] = defaultdict(list)
 
     pbar = tqdm(desc="mining", unit="doc")
-    for chunk in iter_jsonl_chunks(args.mining, args.chunk_size, limit=args.limit):
+    for mpath in args.mining:
+      for chunk in iter_jsonl_chunks(mpath, args.chunk_size, limit=args.limit):
+        chunk = [r for r in chunk if r["id"] not in exclude_ids]
+        if not chunk:
+            continue
         texts = [r["text"] for r in chunk]
         model_scores = {name: fn(texts) for name, _, fn in scorers}
 

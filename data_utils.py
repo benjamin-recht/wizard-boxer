@@ -115,14 +115,42 @@ def load_paired_dataset(
     return texts, np.array(labels, dtype=dtype), meta
 
 
+def make_windows(
+    text: str,
+    window_words: int = 300,
+    stride_words: int = 250,
+    min_tail_words: int = 80,
+) -> list[tuple[int, int, str]]:
+    """Split a long document into overlapping word windows so nothing is truncated at 512 tokens.
+
+    Returns a list of `(start_word, end_word, window_text)` tuples. Short documents
+    (`<= window_words + min_tail_words`) are returned untouched as a single window.
+    """
+    words = text.split()
+    n = len(words)
+    if n <= window_words + min_tail_words:
+        return [(0, n, text)]
+    windows: list[tuple[int, int, str]] = []
+    start = 0
+    while start < n:
+        end = min(n, start + window_words)
+        if windows and (end - start) < min_tail_words:
+            break
+        windows.append((start, end, " ".join(words[start:end])))
+        if end == n:
+            break
+        start += stride_words
+    return windows
+
+
 def calibrate_thresholds(
     human_scores: np.ndarray,
-    target_fprs: tuple[float, ...] = (0.01, 0.001),
+    target_fprs: tuple[float, ...] = (0.01, 0.001, 0.0001),
 ) -> dict[str, float]:
     """Choose score thresholds on a held-out human dev set to hit target FPRs."""
     thresholds = {"thr_0.5": 0.5}
     for fpr in target_fprs:
-        key = f"fpr_{fpr}"
+        key = f"fpr_{fpr:.4f}".rstrip("0").rstrip(".")
         if len(human_scores) == 0:
             thresholds[key] = 0.5
         else:

@@ -129,7 +129,7 @@ def evaluate_c(
 
     dev_h_scores = clf.predict_proba(X_dev_h)[:, 1]
     dev_a_scores = clf.predict_proba(X_dev_a)[:, 1]
-    thresholds = calibrate_thresholds(dev_h_scores, target_fprs=(0.01, 0.001))
+    thresholds = calibrate_thresholds(dev_h_scores, target_fprs=(0.01, 0.001, 0.0001))
     dev_auc = float(roc_auc_score(dev_y_true, np.concatenate([dev_h_scores, dev_a_scores])))
     dev_metrics = {
         key: {
@@ -266,7 +266,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Train Bag-of-Words (Word + Char TF-IDF + LR) detector.")
     ap.add_argument("--train-human", type=Path, nargs="+", required=True)
     ap.add_argument("--train-mirrors", type=Path, nargs="+", required=True)
-    ap.add_argument("--dev-human", type=Path, required=True)
+    ap.add_argument("--dev-human", type=Path, nargs="+", required=True)
     ap.add_argument("--dev-mirrors", type=Path, nargs="+", required=True)
     ap.add_argument("--out", type=Path, required=True, help="Output model directory")
     ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs (for scaling curves)")
@@ -301,7 +301,7 @@ def main() -> None:
 
     # Fit TF-IDF once on train, then reuse the sparse matrices across the C sweep.
     X_train = features.fit_transform(train_texts)
-    dev_human_docs = load_jsonl(args.dev_human, mask_digits=args.mask_digits)
+    dev_human_docs = [d for p in args.dev_human for d in load_jsonl(p, mask_digits=args.mask_digits)]
     dev_ai_docs = [d for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits)]
     X_dev_h = features.transform([d["text"] for d in dev_human_docs])
     X_dev_a = features.transform([d["text"] for d in dev_ai_docs])

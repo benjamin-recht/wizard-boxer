@@ -10,18 +10,21 @@
 #     "safetensors>=0.4",
 # ]
 # ///
-"""Standalone Open-Pangram AI text detector CLI.
+"""Standalone Wizard Boxer AI text detector CLI.
 
 Self-contained single-file script with bundled trained weights in `./model/`:
-  - Default (`--model neural`): ModernBERT-base fine-tuned on 47,254 open-weights
-    synthetic-mirror + hard-negative pairs (stored as a 40 MB fp16 safetensors
-    delta over public `answerdotai/ModernBERT-base`).
+  - Default (`--model neural`): Fine-tuned ModernBERT-base (supports both
+    40 MB fp16 delta and full fp16 safetensors checkpoints).
   - Optional (`--model bow`): Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
-    Regression (28 MB compressed joblib, instant CPU inference, 100% offline).
+    Regression (fast offline CPU inference, zero PyTorch required with pip).
   - Optional (`--model both`): Run both models and print their 50/50 average.
+
+Long documents (>380 words) are automatically scored with overlapping 300-word
+windows (never truncated at 512 tokens) using the `k2` paper rule by default.
 
 Quickstart (zero manual setup with uv):
   uv run predict.py --file essay.txt
+  uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
   uv run predict.py --model bow --file essay.txt
   pbpaste | uv run predict.py
 """
@@ -32,39 +35,81 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 MODEL_DIR = Path(__file__).resolve().parent / "model"
 
-# Neutral formatting cleanup matching training-time preprocessing.
 _ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 _ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
+_DIGITS_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_PDF_RUNON_RE = re.compile(r"([a-z])\.([A-Z][a-z])")
 
 
-def normalize_text(text: str) -> str:
-    """Normalize line endings, curly quotes, and placeholder links identically to training."""
+def normalize_text(text: str, mask_digits: bool = False) -> str:
+    """Apply neutral formatting cleanup matching training-time preprocessing."""
+    text = unicodedata.normalize("NFKC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _ELI5_LINK_RE.sub(r"\1", text)
     text = _ELI5_BARE_URL_RE.sub("", text)
+    text = _PDF_RUNON_RE.sub(r"\1. \2", text)
     text = text.replace("``", '"').replace("''", '"')
     text = text.replace("\u2018", "'").replace("\u2019", "'")
     text = text.replace("\u201c", '"').replace("\u201d", '"')
+    if mask_digits:
+        text = _DIGITS_RE.sub("0", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
 
-def score_bow(text: str) -> tuple[float, dict]:
-    """Score text with the bundled compressed TF-IDF + L2 Logistic Regression pipeline."""
+def make_windows(
+    text: str,
+    window_words: int = 300,
+    stride_words: int = 250,
+    min_tail_words: int = 80,
+) -> list[tuple[int, int, str]]:
+    """Split long texts into overlapping word windows so multi-page docs are not truncated."""
+    words = text.split()
+    n = len(words)
+    if n <= window_words + min_tail_words:
+        return [(0, n, text)]
+    windows: list[tuple[int, int, str]] = []
+    start = 0
+    while start < n:
+        end = min(n, start + window_words)
+        if windows and (end - start) < min_tail_words:
+            break
+        windows.append((start, end, " ".join(words[start:end])))
+        if end == n:
+            break
+        start += stride_words
+    return windows
+
+
+def _find_asset(candidates: tuple[str, ...]) -> Path:
+    for name in candidates:
+        p = MODEL_DIR / name
+        if p.exists():
+            return p
+    raise SystemExit(f"Could not find any of {candidates} in {MODEL_DIR}")
+
+
+def score_bow(texts: list[str]) -> tuple[list[float], dict]:
+    """Score windows with the bundled compressed TF-IDF + L2 Logistic Regression pipeline."""
     import joblib
 
-    meta = json.loads((MODEL_DIR / "r1_bow_meta.json").read_text(encoding="utf-8"))
-    pipe = joblib.load(MODEL_DIR / "r1_bow.joblib")
-    p_ai = float(pipe.predict_proba([text])[0, 1])
-    return p_ai, meta
+    meta_p = _find_asset(("v2_r2_bow_meta.json", "v2_r1_bow_meta.json", "r1_bow_meta.json"))
+    model_p = _find_asset(("v2_r2_bow.joblib", "v2_r1_bow.joblib", "r1_bow.joblib"))
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    mask = bool(meta.get("mask_digits", False))
+    norm_texts = [normalize_text(t, mask_digits=mask) for t in texts]
+    pipe = joblib.load(model_p)
+    probs = [float(x) for x in pipe.predict_proba(norm_texts)[:, 1]]
+    return probs, meta
 
 
-def score_neural(text: str, device_arg: str = "auto") -> tuple[float, dict]:
-    """Score text with ModernBERT-base + bundled 40 MB fp16 fine-tuned delta weights."""
+def score_neural(texts: list[str], device_arg: str = "auto") -> tuple[list[float], dict]:
+    """Score windows with ModernBERT-base + bundled safetensors weights."""
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     import torch
     import torch.nn as nn
@@ -73,11 +118,14 @@ def score_neural(text: str, device_arg: str = "auto") -> tuple[float, dict]:
     from transformers.utils import logging as hf_logging
 
     hf_logging.set_verbosity_error()
-    meta = json.loads((MODEL_DIR / "r1_ft_meta.json").read_text(encoding="utf-8"))
+    meta_p = _find_asset(("v2_r2_ft_meta.json", "v2_r1_ft_meta.json", "r1_ft_meta.json"))
+    weights_p = _find_asset(("v2_r2_ft.safetensors", "v2_r1_ft.safetensors", "r1_ft_delta.safetensors"))
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
     backbone = meta["backbone"]
     max_len = int(meta.get("max_length", 512))
+    mask = bool(meta.get("mask_digits", False))
+    norm_texts = [normalize_text(t, mask_digits=mask) for t in texts]
 
-    # Pick best working accelerator: CUDA (verified) -> Apple MPS -> CPU.
     if device_arg != "auto":
         device = torch.device(device_arg)
     elif torch.cuda.is_available():
@@ -100,27 +148,67 @@ def score_neural(text: str, device_arg: str = "auto") -> tuple[float, dict]:
 
         def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
             out = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
-            mask = attention_mask.unsqueeze(-1).type_as(out.last_hidden_state)
-            pooled = (out.last_hidden_state * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-6)
+            m = attention_mask.unsqueeze(-1).type_as(out.last_hidden_state)
+            pooled = (out.last_hidden_state * m).sum(dim=1) / m.sum(dim=1).clamp(min=1e-6)
             return self.head(self.dropout(pooled)).squeeze(-1)
 
     tokenizer = AutoTokenizer.from_pretrained(backbone)
     model = BinaryTextDetector()
-    delta = load_file(str(MODEL_DIR / "r1_ft_delta.safetensors"))
-    # Cast fp16 delta tensors to match model fp32 weights before loading.
-    delta = {k: v.float() for k, v in delta.items()}
-    _, unexpected = model.load_state_dict(delta, strict=False)
+    sd = {k: v.float() for k, v in load_file(str(weights_p)).items()}
+    _, unexpected = model.load_state_dict(sd, strict=False)
     if unexpected:
-        raise RuntimeError(f"Unexpected tensors in delta checkpoint: {unexpected}")
+        raise RuntimeError(f"Unexpected tensors in checkpoint: {unexpected}")
     model = model.to(device).eval()
 
-    enc = tokenizer([text], padding=True, truncation=True, max_length=max_len, return_tensors="pt")
     use_amp = device.type in ("cuda", "mps")
     amp_dtype = torch.float16 if device.type == "cuda" else torch.bfloat16
-    with torch.no_grad(), torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
-        logit = model(enc["input_ids"].to(device), enc["attention_mask"].to(device))
-    p_ai = float(torch.sigmoid(logit.float()).item())
-    return p_ai, meta
+    probs: list[float] = []
+    with torch.no_grad():
+        for i in range(0, len(norm_texts), 32):
+            enc = tokenizer(norm_texts[i : i + 32], padding=True, truncation=True, max_length=max_len, return_tensors="pt")
+            with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
+                logits = model(enc["input_ids"].to(device), enc["attention_mask"].to(device))
+            probs.extend(float(x) for x in torch.sigmoid(logits.float()).cpu().tolist())
+    return probs, meta
+
+
+def resolve_threshold(meta: dict, op_point: str, override: float | None) -> float:
+    if override is not None:
+        return override
+    thrs = meta.get("thresholds") or {}
+    if op_point in thrs:
+        return float(thrs[op_point])
+    if op_point == "fpr_0.0001":
+        return max(0.90, float(thrs.get("fpr_0.001", 0.5)))
+    return float(thrs.get("thr_0.5", 0.5))
+
+
+def aggregate_windows(scores: list[float], thr: float, paper_rule: str) -> dict:
+    s_sorted = sorted(scores, reverse=True)
+    p_max = s_sorted[0]
+    p_k2 = s_sorted[1] if len(s_sorted) >= 2 else s_sorted[0]
+    p_mean = sum(scores) / len(scores)
+    n_flagged = sum(1 for s in scores if s >= thr)
+
+    if len(scores) == 1:
+        p_doc = p_max
+    elif paper_rule == "k2":
+        p_doc = p_k2
+    elif paper_rule == "max":
+        p_doc = p_max
+    else:
+        p_doc = p_mean
+
+    return {
+        "p_ai": round(p_doc, 5),
+        "p_max": round(p_max, 5),
+        "p_k2": round(p_k2, 5),
+        "p_mean": round(p_mean, 5),
+        "n_windows": len(scores),
+        "flagged_windows": n_flagged,
+        "threshold": round(thr, 5),
+        "verdict": "AI" if p_doc >= thr else "HUMAN",
+    }
 
 
 def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
@@ -134,47 +222,76 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Standalone Open-Pangram AI text detector.")
+    ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
-    ap.add_argument("--operating-point", choices=["fpr_0.001", "fpr_0.01", "thr_0.5"], default="fpr_0.001")
+    ap.add_argument("--operating-point", choices=["fpr_0.0001", "fpr_0.001", "fpr_0.01", "thr_0.5"], default="fpr_0.001")
     ap.add_argument("--threshold", type=float, default=None, help="Manual probability threshold override")
+    ap.add_argument("--window-words", type=int, default=300, help="Words per sliding window for long docs")
+    ap.add_argument("--window-stride", type=int, default=250, help="Word stride between windows")
+    ap.add_argument("--no-window", action="store_true", help="Disable sliding windows (single chunk)")
+    ap.add_argument("--paper-rule", choices=["k2", "max", "mean"], default="k2",
+                    help="Multi-window aggregation: k2 (2nd-highest window, default), max, or mean")
+    ap.add_argument("--show-windows", action="store_true", help="Print per-window probabilities")
     ap.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     args = ap.parse_args()
 
     raw = read_input_text(args.file, args.text)
-    text = normalize_text(raw)
-    n_words = len(text.split())
+    base_text = normalize_text(raw, mask_digits=False)
+    n_words = len(base_text.split())
     if n_words == 0:
         raise SystemExit("Input text is empty.")
 
+    if args.no_window:
+        win_tuples = [(0, n_words, base_text)]
+    else:
+        win_tuples = make_windows(base_text, window_words=args.window_words, stride_words=args.window_stride)
+    win_texts = [w[2] for w in win_tuples]
+
     preds: dict[str, dict] = {}
+    win_scores: dict[str, list[float]] = {}
     if args.model in ("neural", "both"):
-        p_ai, meta = score_neural(text, device_arg=args.device)
-        thr = args.threshold if args.threshold is not None else float(meta["thresholds"][args.operating_point])
-        preds["neural"] = {"p_ai": round(p_ai, 5), "threshold": round(thr, 5), "verdict": "AI" if p_ai >= thr else "HUMAN"}
+        scores, meta = score_neural(win_texts, device_arg=args.device)
+        win_scores["neural"] = scores
+        thr = resolve_threshold(meta, args.operating_point, args.threshold)
+        preds["neural"] = aggregate_windows(scores, thr, args.paper_rule)
+        if args.show_windows or args.json:
+            preds["neural"]["windows"] = [
+                {"start_word": s, "end_word": e, "p_ai": round(p, 5)} for (s, e, _), p in zip(win_tuples, scores)
+            ]
 
     if args.model in ("bow", "both"):
-        p_ai, meta = score_bow(text)
-        thr = args.threshold if args.threshold is not None else float(meta["thresholds"][args.operating_point])
-        preds["bow"] = {"p_ai": round(p_ai, 5), "threshold": round(thr, 5), "verdict": "AI" if p_ai >= thr else "HUMAN"}
+        scores, meta = score_bow(win_texts)
+        win_scores["bow"] = scores
+        thr = resolve_threshold(meta, args.operating_point, args.threshold)
+        preds["bow"] = aggregate_windows(scores, thr, args.paper_rule)
+        if args.show_windows or args.json:
+            preds["bow"]["windows"] = [
+                {"start_word": s, "end_word": e, "p_ai": round(p, 5)} for (s, e, _), p in zip(win_tuples, scores)
+            ]
 
     if args.model == "both":
-        avg_p = 0.5 * (preds["neural"]["p_ai"] + preds["bow"]["p_ai"])
-        ens_thr = args.threshold if args.threshold is not None else 0.5
-        preds["ensemble"] = {"p_ai": round(avg_p, 5), "threshold": round(ens_thr, 5), "verdict": "AI" if avg_p >= ens_thr else "HUMAN"}
+        ens_scores = [0.5 * (a + b) for a, b in zip(win_scores["neural"], win_scores["bow"])]
+        ens_thr = args.threshold if args.threshold is not None else (0.90 if args.operating_point == "fpr_0.0001" else 0.5)
+        preds["ensemble"] = aggregate_windows(ens_scores, ens_thr, args.paper_rule)
 
     if args.json:
-        print(json.dumps({"n_words": n_words, "predictions": preds}, indent=2))
+        print(json.dumps({"n_words": n_words, "n_windows": len(win_tuples), "paper_rule": args.paper_rule, "predictions": preds}, indent=2))
         return
 
-    print(f"Words: {n_words}")
+    win_note = f" ({len(win_tuples)} windows, rule={args.paper_rule})" if len(win_tuples) > 1 else ""
+    print(f"Words: {n_words}{win_note}")
     if n_words < 50:
         print("Warning: trained on passages of 50+ words; short snippets have higher variance.")
     for name, r in preds.items():
-        print(f"  [{name:8s}] P(AI) = {r['p_ai']:.4f}  -> {r['verdict']:5s}  (threshold={r['threshold']:.4f})")
+        extra = f"  [flagged {r['flagged_windows']}/{r['n_windows']}, max={r['p_max']:.4f}, mean={r['p_mean']:.4f}]" if r["n_windows"] > 1 else ""
+        print(f"  [{name:8s}] P(AI) = {r['p_ai']:.4f}  -> {r['verdict']:5s}  (thr={r['threshold']:.4f}){extra}")
+        if args.show_windows and r.get("windows"):
+            for idx, w in enumerate(r["windows"], 1):
+                mark = " *" if w["p_ai"] >= r["threshold"] else ""
+                print(f"      win {idx:2d} (words {w['start_word']:4d}-{w['end_word']:4d}): P(AI) = {w['p_ai']:.4f}{mark}")
 
 
 if __name__ == "__main__":
