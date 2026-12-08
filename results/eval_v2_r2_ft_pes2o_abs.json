@@ -1,0 +1,112 @@
+{
+  "model_dir": "models/v2_r2_ft",
+  "model_type": "neural-finetune",
+  "n_train_pairs": 69256,
+  "golden": {
+    "n_docs": 3000,
+    "by_threshold": {
+      "thr_0.5": {
+        "threshold": 0.5,
+        "fp": 8,
+        "fpr": 0.002667
+      },
+      "fpr_0.01": {
+        "threshold": 0.5,
+        "fp": 8,
+        "fpr": 0.002667
+      },
+      "fpr_0.001": {
+        "threshold": 0.5,
+        "fp": 8,
+        "fpr": 0.002667
+      },
+      "fpr_0.0001": {
+        "threshold": 0.99613,
+        "fp": 1,
+        "fpr": 0.000333
+      }
+    },
+    "by_domain": {
+      "scientific": {
+        "n": 3000,
+        "thr_0.5": 0.00267,
+        "fpr_0.01": 0.00267,
+        "fpr_0.001": 0.00267,
+        "fpr_0.0001": 0.00033
+      }
+    }
+  },
+  "ai_in_roster": {
+    "n_docs": 397,
+    "roc_auc": 0.99983,
+    "by_threshold": {
+      "thr_0.5": {
+        "threshold": 0.5,
+        "recall": 0.99496
+      },
+      "fpr_0.01": {
+        "threshold": 0.5,
+        "recall": 0.99496
+      },
+      "fpr_0.001": {
+        "threshold": 0.5,
+        "recall": 0.99496
+      },
+      "fpr_0.0001": {
+        "threshold": 0.99613,
+        "recall": 0.97985
+      }
+    },
+    "by_model": {
+      "MiniMaxAI/MiniMax-M3.1-Flash": {
+        "n": 57,
+        "thr_0.5": 1.0,
+        "fpr_0.01": 1.0,
+        "fpr_0.001": 1.0,
+        "fpr_0.0001": 0.98246
+      },
+      "Qwen/Qwen3.8-Flash": {
+        "n": 58,
+        "thr_0.5": 1.0,
+        "fpr_0.01": 1.0,
+        "fpr_0.001": 1.0,
+        "fpr_0.0001": 1.0
+      },
+      "deepseek-ai/DeepSeek-V4.1-Flash": {
+        "n": 57,
+        "thr_0.5": 0.98246,
+        "fpr_0.01": 0.98246,
+        "fpr_0.001": 0.98246,
+        "fpr_0.0001": 0.96491
+      },
+      "nvidia/NVIDIA-Nemotron-3.5-Super-VL": {
+        "n": 56,
+        "thr_0.5": 1.0,
+        "fpr_0.01": 1.0,
+        "fpr_0.001": 1.0,
+        "fpr_0.0001": 1.0
+      },
+      "openai/gpt-oss-120b": {
+        "n": 55,
+        "thr_0.5": 1.0,
+        "fpr_0.01": 1.0,
+        "fpr_0.001": 1.0,
+        "fpr_0.0001": 0.98182
+      },
+      "thinkingmachines/Inkling-2-Small": {
+        "n": 57,
+        "thr_0.5": 1.0,
+        "fpr_0.01": 1.0,
+        "fpr_0.001": 1.0,
+        "fpr_0.0001": 0.98246
+      },
+      "zai-org/GLM-5.3-Flash": {
+        "n": 57,
+        "thr_0.5": 0.98246,
+        "fpr_0.01": 0.98246,
+        "fpr_0.001": 0.98246,
+        "fpr_0.0001": 0.94737
+      }
+    }
+  }
+}
