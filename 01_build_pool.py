@@ -1,31 +1,25 @@
-"""Step 1: Build a strictly verified pre-2022 human text pool and clean data splits.
+"""Step 1 (v2): Build a broad, strictly pre-ChatGPT (< 2022-11-01) human pool.
 
-Why this step matters (Pangram paper Sec. 4.1):
-  An AI detector is only as trustworthy as its "human" ground truth. If modern
-  LLM text leaks into the human pool, or if human texts carry mechanical
-  formatting quirks (like arXiv's 80-column line wraps or Yelp's literal "\\n"),
-  a classifier will either learn noisy labels or cheat on formatting artifacts.
-
-What this script does:
-  1. Streams 9 pre-2022 English domains from Hugging Face (8 in-domain
-     + 1 held-out OOD domain: Enron emails).
-  2. Applies minimal, neutral hygiene (unwrapping arXiv hard wraps, unescaping
-     Yelp's literal "\\n", stripping Project Gutenberg license headers) WITHOUT
-     destroying real punctuation or capitalization.
-  3. Filters to 50-1,500 words (Pangram's operational scope) and exact-deduplicates.
-  4. Writes 5 disjoint JSONL files under data/splits/:
-       - train.jsonl   : human sources we will mirror for Round 0 training
-       - dev.jsonl     : held-out human docs for threshold calibration
-       - mining.jsonl  : large untouched pool for Round 1+ hard-negative mining
-       - golden.jsonl  : NEVER trained on, NEVER mined for true FPR measurement
-       - ood.jsonl     : held-out domain (Enron email) for OOD FPR measurement
+Fixes narrow-scoping issues diagnosed in v0.1.0:
+  1. `scientific`: stratified across 2000-2017 (50%) AND 2018-Oct 2022 (50%)
+     and balanced across arXiv subjects (cs, stat, econ, q-bio, math, physics),
+     replacing the 1991-2002 physics-only stream.
+  2. `academic_body` (NEW): pre-Nov-2022 full-paper body prose windows from
+     `common-pile/peS2o_filtered` (Economics, CS, Social Sciences, Bio/Med,
+     Physics, Math), split strictly by paper_id.
+  3. `web_prose` (NEW): strictly pre-Nov-2022 English web prose from FineWeb
+     (`CC-MAIN-2020-45`, `CC-MAIN-2021-43`, `CC-MAIN-2022-40`).
+  4. `tech_qa` (NEW): pre-Nov-2022 StackExchange prose Q&A.
+  5. `wikipedia`: multi-paragraph articles (200-550w across sections) instead
+     of 90-word lead stubs.
+  6. `books`: split strictly by `book_id` (zero train/golden book leakage).
 
 Usage:
-  # Quick local smoke test on a laptop (200 docs/domain, ~20 seconds):
-  .venv/bin/python 01_build_pool.py --max-per-domain 200
+  # Fast smoke test (200 docs/domain, ~30s):
+  .venv/bin/python 01_build_pool.py --max-per-domain 200 --out-dir data/splits_v2_smoke
 
-  # Build full pool on remote server (~100k docs/domain where available):
-  .venv/bin/python 01_build_pool.py --max-per-domain 100000
+  # Full v2 pool on remote server:
+  .venv/bin/python 01_build_pool.py --out-dir data/splits_v2
 """
 from __future__ import annotations
 
@@ -36,6 +30,7 @@ import os
 import random
 import re
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterator
 
@@ -48,19 +43,35 @@ from tqdm import tqdm
 
 MIN_WORDS = 50
 MAX_WORDS = 1500
-BOOK_CHUNK_WORDS = 450
-MAX_CHUNKS_PER_BOOK = 40  # prevents a few massive novels from dominating `books`
 SEED = 42
+PRE_CHATGPT_CUTOFF = "2022-11-01"
 
-OUT_DIR = Path("data/splits")
-
+# Default per-domain caps (broad high-value domains get 100k; legacy single-site 60k).
+DEFAULT_DOMAIN_CAPS: dict[str, int] = {
+    "scientific": 100_000,
+    "academic_body": 80_000,
+    "web_prose": 80_000,
+    "wikipedia": 80_000,
+    "tech_qa": 60_000,
+    "news": 60_000,
+    "reviews": 60_000,
+    "qa": 60_000,
+    "creative": 60_000,
+    "books": 60_000,
+    "student": 20_000,
+    "esl": 5_000,
+}
 
 # ---------------------------------------------------------------------------
-# Neutral text hygiene (fixes corpus quirks without erasing writing style)
+# Neutral text hygiene
 # ---------------------------------------------------------------------------
+
+_REFS_RE = re.compile(r"\n\s*(?:references|bibliography|acknowledgements?)\s*\n", re.I)
+_WIKI_STOP_RE = re.compile(r"^(?:==+\s*)?(?:references|see also|external links|notes|further reading|bibliography)\b", re.I)
+
 
 def clean_text(text: str) -> str:
-    """Normalize line endings and excessive blank lines; preserve punctuation/style."""
+    """Normalize line endings and excessive blank lines; preserve style."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n[ \t]+", "\n", text)
@@ -69,7 +80,7 @@ def clean_text(text: str) -> str:
 
 
 def detokenize_ptb(text: str) -> str:
-    """Fix Penn Treebank pre-tokenization quirks in WritingPrompts (e.g. `was n't`, `` `` ``)."""
+    """Fix Penn Treebank pre-tokenization quirks in WritingPrompts."""
     text = text.replace("`` ", '"').replace("``", '"')
     text = text.replace(" ''", '"').replace("''", '"')
     text = re.sub(r"\s+(n't|'s|'ve|'ll|'re|'m|'d)\b", r"\1", text, flags=re.I)
@@ -82,13 +93,27 @@ def word_count(text: str) -> int:
 
 
 def dedup_hash(text: str) -> str:
-    """Exact-content fingerprint ignoring trivial whitespace/case differences."""
     normalized = " ".join(text.lower().split())
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
 
 
+def is_clean_prose(text: str, min_avg_line: float = 30.0) -> bool:
+    """Reject table dumps, code blocks, or heavy symbol/number debris."""
+    words = text.split()
+    if not words:
+        return False
+    # Reject if >30% of tokens contain no alphabetic letters (tables / raw equations).
+    alpha_ratio = sum(1 for w in words if any(c.isalpha() for c in w)) / len(words)
+    if alpha_ratio < 0.72:
+        return False
+    # Reject menu/nav/code lists with very short average line length.
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) >= 6 and (sum(len(ln) for ln in lines) / len(lines)) < min_avg_line:
+        return False
+    return True
+
+
 def strip_gutenberg_boilerplate(text: str) -> str:
-    """Remove Project Gutenberg header/footer license text."""
     start = re.search(r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG.*?\*\*\*", text, re.I)
     if start:
         text = text[start.end():]
@@ -98,15 +123,15 @@ def strip_gutenberg_boilerplate(text: str) -> str:
     return text.strip()
 
 
-def chunk_paragraphs(text: str, target_words: int = BOOK_CHUNK_WORDS) -> list[str]:
-    """Group paragraphs into ~target_words excerpts so book chunks look like normal prose."""
+def chunk_paragraphs(text: str, target_words: int = 380, unwrap_lines: bool = True) -> list[str]:
+    """Group paragraphs into ~target_words prose windows."""
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     chunks, buf, n = [], [], 0
     for para in paragraphs:
-        # Unwrap hard line breaks inside Project Gutenberg paragraphs.
-        para = re.sub(r"\s*\n\s*", " ", para)
+        if unwrap_lines:
+            para = re.sub(r"\s*\n\s*", " ", para)
         w = word_count(para)
-        if w < 10:
+        if w < 15:
             continue
         buf.append(para)
         n += w
@@ -117,23 +142,184 @@ def chunk_paragraphs(text: str, target_words: int = BOOK_CHUNK_WORDS) -> list[st
 
 
 # ---------------------------------------------------------------------------
-# Per-domain pre-2022 loaders
-# Each yields (text, metadata_dict). Metadata is stored so Step 2 can write
-# accurate, non-leaky synthetic mirrors (e.g., matching title, prompt, or rating).
+# Per-domain strictly pre-Nov-2022 loaders
 # ---------------------------------------------------------------------------
 
-def iter_reviews() -> Iterator[tuple[str, dict]]:
-    """Yelp Dataset Challenge (2015 snapshot). Rating is 1–5 stars."""
+def iter_scientific(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """arXiv abstracts from 2000-01 through 2022-10, stratified by era & subject.
+
+    Allocates 50% to 2000-2017 (18 years) and 50% to 2018-2022 (5 years) and
+    caps any single top-level subject prefix at 22% per year so cs/stat/econ/
+    q-bio/math are well represented alongside physics.
+    """
+    early_years = list(range(2000, 2018))
+    recent_years = list(range(2018, 2023))
+    early_quota = max(1, (target_docs // 2) // len(early_years))
+    recent_quota = max(1, (target_docs - early_quota * len(early_years)) // len(recent_years))
+    # Process recent years first (or interleaved) so every era is sampled evenly.
+    schedule = [(y, recent_quota, "2018-2022") for y in recent_years] + [
+        (y, early_quota, "2000-2017") for y in early_years
+    ]
+    rng = random.Random(SEED)
+
+    for yr, quota, era in schedule:
+        max_month = 10 if yr == 2022 else 12
+        months = [f"data/{yr}/{yr}-{m:02d}.parquet" for m in range(1, max_month + 1)]
+        rng.shuffle(months)
+        phys_cap = max(1, int(quota * (0.25 if yr >= 2018 else 0.40)))
+        other_cap = max(1, int(quota * 0.30))
+        cat_counts: Counter[str] = Counter()
+        got = 0
+
+        try:
+            ds = load_dataset("open-index/open-arxiv", data_files=months, split="train", streaming=True)
+        except Exception:
+            continue
+
+        for row in ds:
+            if got >= quota:
+                break
+            abstract = re.sub(r"\s*\n\s*", " ", (row.get("abstract") or "")).strip()
+            if word_count(abstract) < MIN_WORDS:
+                continue
+            cats = (row.get("categories") or "").strip()
+            primary = cats.split()[0].split(".")[0] if cats else "other"
+            fam = "physics" if primary in ("hep-ph", "hep-th", "hep-ex", "hep-lat", "cond-mat", "astro-ph", "gr-qc", "nucl-th", "nucl-ex", "quant-ph") else primary
+            cap = phys_cap if fam == "physics" else other_cap
+            if cat_counts[fam] >= cap:
+                continue
+            cat_counts[fam] += 1
+            got += 1
+            title = re.sub(r"\s+", " ", (row.get("title") or "")).strip()
+            yield abstract, {"title": title, "categories": cats, "field": primary, "year": yr, "era": era}
+
+
+def iter_academic_body(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """Pre-Nov-2022 full-text academic paper body windows from common-pile/peS2o_filtered."""
+    ds = load_dataset("common-pile/peS2o_filtered", split="train", streaming=True)
+    field_cap = max(20, int(target_docs * 0.12))
+    field_counts: Counter[str] = Counter()
+    rng = random.Random(SEED + 1)
+
+    for row in ds:
+        meta = row.get("metadata") or {}
+        yr = meta.get("year")
+        created = str(row.get("created") or "")
+        if not isinstance(yr, int) or yr < 2000 or yr > 2022:
+            continue
+        if created and created >= PRE_CHATGPT_CUTOFF:
+            continue
+
+        fos = meta.get("s2fieldsofstudy") or meta.get("extfieldsofstudy") or ["Other"]
+        # Prefer Economics / CS / Social Science / Math if listed among multiple fields.
+        priority = ("Economics", "Computer Science", "Mathematics", "Political Science", "Sociology", "Psychology", "Physics")
+        primary = next((f for f in priority if f in fos), fos[0])
+        if field_counts[primary] >= field_cap:
+            continue
+
+        raw = (row.get("text") or "").strip()
+        if word_count(raw) < 400:
+            continue
+        # Cut References/Bibliography tail.
+        cut = [m.start() for m in _REFS_RE.finditer(raw) if m.start() > 0.35 * len(raw)]
+        if cut:
+            raw = raw[: cut[-1]]
+
+        # Skip title + abstract (first 2 paragraphs) and chunk body into 280-480w windows.
+        paras = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
+        if len(paras) < 4:
+            continue
+        body_text = "\n\n".join(paras[2:])
+        chunks = chunk_paragraphs(body_text, target_words=rng.randint(280, 460), unwrap_lines=True)
+        emitted = 0
+        for ch in chunks:
+            if emitted >= 4 or field_counts[primary] >= field_cap:
+                break
+            if word_count(ch) < 150 or word_count(ch) > 700 or not is_clean_prose(ch):
+                continue
+            field_counts[primary] += 1
+            emitted += 1
+            yield ch, {
+                "group_id": f"pes2o_{row.get('id')}",
+                "year": yr,
+                "field": primary,
+                "title": paras[0][:180],
+            }
+
+
+def iter_web_prose(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """Strictly pre-Nov-2022 English web prose from FineWeb CommonCrawl dumps."""
+    dumps = ("CC-MAIN-2022-40", "CC-MAIN-2021-43", "CC-MAIN-2020-45")
+    per_dump = max(1, target_docs // len(dumps) + 10)
+    for dump in dumps:
+        ds = load_dataset("HuggingFaceFW/fineweb", name=dump, split="train", streaming=True)
+        got = 0
+        for row in ds:
+            if got >= per_dump:
+                break
+            if row.get("language") != "en" or float(row.get("language_score") or 0) < 0.90:
+                continue
+            date = str(row.get("date") or "")
+            if date and date >= PRE_CHATGPT_CUTOFF:
+                continue
+            text = (row.get("text") or "").strip()
+            w = word_count(text)
+            if w < 100 or w > 1200 or not is_clean_prose(text):
+                continue
+            got += 1
+            yield text, {"dump": dump, "date": date[:10]}
+
+
+def iter_tech_qa(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """Pre-Nov-2022 technical & academic StackExchange Q&A prose."""
+    ds = load_dataset("common-pile/stackexchange_filtered", split="train", streaming=True)
+    for row in ds:
+        created = str(row.get("created") or "")
+        if not created or created >= PRE_CHATGPT_CUTOFF:
+            continue
+        raw = (row.get("text") or "").strip()
+        # Drop code-heavy posts; keep readable explanatory prose.
+        if raw.count("```") >= 2 or raw.count("    ") > 12:
+            continue
+        w = word_count(raw)
+        if w < 80 or w > 1000 or not is_clean_prose(raw, min_avg_line=28.0):
+            continue
+        meta = row.get("metadata") or {}
+        site = str(meta.get("site") or "")
+        if ".meta." in site:
+            continue
+        yield raw, {"site": site, "year": created[:4]}
+
+
+def iter_wikipedia(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """March 1, 2022 English Wikipedia multi-paragraph articles (200-550w, no stubs)."""
+    ds = load_dataset("rumbleFTW/wikipedia-20220301-en-raw", split="train", streaming=True)
+    for row in ds:
+        raw = (row.get("text") or "").strip()
+        paras = [p.strip() for p in raw.split("\n") if p.strip()]
+        buf, n = [], 0
+        for p in paras:
+            if _WIKI_STOP_RE.match(p):
+                break
+            if p.startswith("==") or word_count(p) < 12:
+                continue
+            buf.append(p)
+            n += word_count(p)
+            if n >= 320:
+                break
+        if n < 150:
+            continue  # drop short 1-paragraph stubs that dominated v0.1.0 FPs
+        yield "\n\n".join(buf), {}
+
+
+def iter_reviews(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("Yelp/yelp_review_full", split="train", streaming=True)
     for row in ds:
-        # Yelp's HF dump stores literal two-char `\n` sequences and `\"`.
         text = (row.get("text") or "").replace("\\n", "\n").replace('\\"', '"')
-        rating = int(row.get("label", 2)) + 1
-        yield text, {"rating": rating}
+        yield text, {"rating": int(row.get("label", 2)) + 1}
 
 
-def iter_news() -> Iterator[tuple[str, dict]]:
-    """CC-News (2017–2019 full news articles with titles)."""
+def iter_news(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("vblagoje/cc_news", split="train", streaming=True)
     for row in ds:
         date = str(row.get("date") or "")
@@ -142,28 +328,7 @@ def iter_news() -> Iterator[tuple[str, dict]]:
         yield (row.get("text") or ""), {"title": (row.get("title") or "").strip()}
 
 
-def iter_wikipedia() -> Iterator[tuple[str, dict]]:
-    """March 1, 2022 English Wikipedia dump (8 months pre-ChatGPT, clean prose)."""
-    ds = load_dataset("rumbleFTW/wikipedia-20220301-en-raw", split="train", streaming=True)
-    for row in ds:
-        raw = (row.get("text") or "").strip()
-        # Take the opening paragraphs (~300–450 words) so lengths match other domains.
-        paras = [p.strip() for p in raw.split("\n") if p.strip()]
-        buf, n = [], 0
-        for p in paras:
-            if p.startswith("==") or p.lower() in ("references", "see also", "external links"):
-                break
-            if word_count(p) < 8:  # skip section subheadings like "History" or "Etymology"
-                continue
-            buf.append(p)
-            n += word_count(p)
-            if n >= 300:
-                break
-        yield "\n\n".join(buf), {}
-
-
-def iter_qa() -> Iterator[tuple[str, dict]]:
-    """Reddit r/explainlikeimfive (2017–2019): question title + highest-scored human answer."""
+def iter_qa(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("Pavithree/eli5", split="train", streaming=True)
     for row in ds:
         question = (row.get("title") or "").strip()
@@ -179,8 +344,7 @@ def iter_qa() -> Iterator[tuple[str, dict]]:
         yield answer, {"question": question}
 
 
-def iter_creative() -> Iterator[tuple[str, dict]]:
-    """Reddit r/WritingPrompts (Fan et al., 2018): prompt + detokenized human short story."""
+def iter_creative(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("euclaise/writingprompts", split="train", streaming=True)
     for row in ds:
         prompt = re.sub(r"^\s*\[[^\]]+\]\s*", "", (row.get("prompt") or "")).strip()
@@ -189,35 +353,20 @@ def iter_creative() -> Iterator[tuple[str, dict]]:
         yield story, {"prompt": prompt}
 
 
-def iter_books() -> Iterator[tuple[str, dict]]:
-    """Project Gutenberg (pre-1928 public-domain books), chunked into ~450-word excerpts."""
+def iter_books(target_docs: int) -> Iterator[tuple[str, dict]]:
+    """Project Gutenberg (pre-1928 books), varied chunk lengths, grouped by book_id."""
     ds = load_dataset("manu/project_gutenberg", split="en", streaming=True)
+    rng = random.Random(SEED + 2)
     for row in ds:
         body = strip_gutenberg_boilerplate(row.get("text") or "")
-        # Strip Gutenberg's ASCII underscore italics (`_word_` -> `word`).
         body = re.sub(r"_([^_\n]{1,80})_", r"\1", body)
-        chunks = chunk_paragraphs(body)
-        # Skip the first 2 chunks (often title page / table of contents) and cap per book.
-        for chunk in chunks[2 : 2 + MAX_CHUNKS_PER_BOOK]:
-            yield chunk, {"book_id": str(row.get("id") or "")}
+        bid = str(row.get("id") or "")
+        chunks = chunk_paragraphs(body, target_words=rng.randint(260, 580), unwrap_lines=True)
+        for chunk in chunks[2 : 2 + 25]:
+            yield chunk, {"book_id": bid, "group_id": f"book_{bid}"}
 
 
-def iter_scientific() -> Iterator[tuple[str, dict]]:
-    """arXiv abstracts strictly filtered to update_date < 2022-01-01."""
-    ds = load_dataset("open-index/open-arxiv", split="train", streaming=True)
-    for row in ds:
-        date = str(row.get("update_date") or "")
-        if not date or date >= "2022-01-01":
-            continue
-        # Anti-shortcut fix: raw arXiv abstracts hard-wrap every ~80 chars. Unwrap them
-        # so the detector cannot cheat by spotting fixed-width line breaks!
-        abstract = re.sub(r"\s*\n\s*", " ", (row.get("abstract") or "")).strip()
-        title = re.sub(r"\s+", " ", (row.get("title") or "")).strip()
-        yield abstract, {"title": title, "categories": (row.get("categories") or "").strip()}
-
-
-def iter_student() -> Iterator[tuple[str, dict]]:
-    """PERSUADE 2.0 student essays (grades 6–12, collected 2019–2020)."""
+def iter_student(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("nlpatunt/D_persuade_2", split="train", streaming=True)
     for row in ds:
         yield (row.get("full_text") or ""), {
@@ -227,19 +376,16 @@ def iter_student() -> Iterator[tuple[str, dict]]:
         }
 
 
-def iter_esl() -> Iterator[tuple[str, dict]]:
-    """Feedback Prize ELL essays (grades 8–12, collected pre-2022 for Kaggle Aug–Nov 2022)."""
+def iter_esl(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("tcapelle/feedback-prize-english-language-learning-fluency", split="train", streaming=True)
     for row in ds:
         yield (row.get("full_text") or ""), {}
 
 
-def iter_email() -> Iterator[tuple[str, dict]]:
-    """Enron emails (ends 2002) — strictly HELD OUT as our out-of-distribution (OOD) test."""
+def iter_email(target_docs: int) -> Iterator[tuple[str, dict]]:
     ds = load_dataset("snoop2head/enron_aeslc_emails", split="train", streaming=True)
     for row in ds:
         raw = (row.get("text") or "").replace("\r\n", "\n")
-        # Strip leading SMTP header fields (`Date: ... Body:` and optional `Cc:` / `Bcc:`).
         m = re.search(r"\bBody:\s*", raw)
         if m:
             raw = raw[m.end():]
@@ -249,33 +395,32 @@ def iter_email() -> Iterator[tuple[str, dict]]:
 
 
 IN_DOMAINS = [
-    ("reviews", iter_reviews),
-    ("news", iter_news),
+    ("scientific", iter_scientific),
+    ("academic_body", iter_academic_body),
+    ("web_prose", iter_web_prose),
     ("wikipedia", iter_wikipedia),
+    ("tech_qa", iter_tech_qa),
+    ("news", iter_news),
+    ("reviews", iter_reviews),
     ("qa", iter_qa),
     ("creative", iter_creative),
     ("books", iter_books),
-    ("scientific", iter_scientific),
     ("student", iter_student),
     ("esl", iter_esl),
 ]
 
-OOD_DOMAINS = [
-    ("email", iter_email),
-]
+OOD_DOMAINS = [("email", iter_email)]
 
 
 # ---------------------------------------------------------------------------
-# Collection & Splitting
+# Collection & Group-Aware Splitting
 # ---------------------------------------------------------------------------
 
 def collect_domain(domain: str, loader_fn, max_docs: int) -> list[dict]:
-    """Stream, clean, length-filter, and exact-deduplicate up to max_docs for one domain."""
     records: list[dict] = []
     seen_hashes: set[str] = set()
-
-    pbar = tqdm(total=max_docs, desc=f"{domain:11s}", unit="doc", leave=True)
-    for raw_text, meta in loader_fn():
+    pbar = tqdm(total=max_docs, desc=f"{domain:13s}", unit="doc", leave=True)
+    for raw_text, meta in loader_fn(max_docs):
         text = clean_text(raw_text)
         n = word_count(text)
         if n < MIN_WORDS or n > MAX_WORDS:
@@ -299,31 +444,37 @@ def collect_domain(domain: str, loader_fn, max_docs: int) -> list[dict]:
 
 
 def split_domain(records: list[dict], rng: random.Random) -> dict[str, list[dict]]:
-    """Partition one domain into strictly disjoint golden / dev / train / mining splits.
+    """Partition one domain into disjoint golden / dev / train / mining splits.
 
-    Proportions (capped so giant domains don't drown out smaller ones):
-      - golden : 15% (cap 15,000) — untouched true-FPR holdout
-      - dev    :  3% (cap  2,500) — threshold calibration & model selection
-      - train  : 20% (cap 15,000) — source pool for Round 0 synthetic mirrors
-      - mining : everything left  — large pool for Round 1+ hard-negative mining
+    Groups by `meta['group_id']` when present (e.g. paper_id, book_id) so chunks
+    from the same book or paper never leak across train and holdout splits.
     """
-    shuffled = list(records)
-    rng.shuffle(shuffled)
-    n = len(shuffled)
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for r in records:
+        gid = (r.get("meta") or {}).get("group_id") or r["id"]
+        groups[gid].append(r)
 
-    n_golden = min(15_000, max(1, int(n * 0.15)))
-    n_dev = min(2_500, max(1, int(n * 0.03)))
-    n_train = min(15_000, max(1, int(n * 0.20)))
+    group_lists = list(groups.values())
+    rng.shuffle(group_lists)
+    ordered = [r for grp in group_lists for r in grp]
+    n = len(ordered)
 
-    i1 = n_golden
-    i2 = i1 + n_dev
-    i3 = i2 + n_train
-    return {
-        "golden": shuffled[:i1],
-        "dev": shuffled[i1:i2],
-        "train": shuffled[i2:i3],
-        "mining": shuffled[i3:],
-    }
+    t_golden = min(12_000, max(1, int(n * 0.15)))
+    t_dev = min(2_000, max(1, int(n * 0.03)))
+    t_train = min(15_000, max(1, int(n * 0.20)))
+
+    # Assign whole groups sequentially to respect group boundaries cleanly.
+    out: dict[str, list[dict]] = {"golden": [], "dev": [], "train": [], "mining": []}
+    for grp in group_lists:
+        if len(out["golden"]) < t_golden:
+            out["golden"].extend(grp)
+        elif len(out["dev"]) < t_dev:
+            out["dev"].extend(grp)
+        elif len(out["train"]) < t_train:
+            out["train"].extend(grp)
+        else:
+            out["mining"].extend(grp)
+    return out
 
 
 def write_jsonl(path: Path, records: list[dict]) -> None:
@@ -333,14 +484,16 @@ def write_jsonl(path: Path, records: list[dict]) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Build verified pre-2022 human pool and splits.")
-    ap.add_argument("--max-per-domain", type=int, default=100_000,
-                    help="Max cleaned docs to collect per domain (default: 100000)")
-    ap.add_argument("--ood-max", type=int, default=15_000,
-                    help="Max OOD (Enron email) docs to collect (default: 15000)")
+    ap = argparse.ArgumentParser(description="Build v2 broad pre-Nov-2022 human pool and splits.")
+    ap.add_argument("--out-dir", type=Path, default=Path("data/splits_v2"))
+    ap.add_argument("--max-per-domain", type=int, default=0,
+                    help="Override cap for every domain (0 = use DEFAULT_DOMAIN_CAPS)")
+    ap.add_argument("--ood-max", type=int, default=15_000)
+    ap.add_argument("--manifest", type=Path, default=Path("results/pool_v2_manifest.json"))
+    ap.add_argument("--samples", type=Path, default=Path("results/pool_v2_samples.json"))
     args = ap.parse_args()
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(SEED)
 
     splits: dict[str, list[dict]] = {"train": [], "dev": [], "mining": [], "golden": [], "ood": []}
@@ -348,7 +501,8 @@ def main() -> None:
     samples: dict[str, dict] = {}
 
     for domain, loader_fn in IN_DOMAINS:
-        docs = collect_domain(domain, loader_fn, max_docs=args.max_per_domain)
+        cap = args.max_per_domain if args.max_per_domain > 0 else DEFAULT_DOMAIN_CAPS[domain]
+        docs = collect_domain(domain, loader_fn, max_docs=cap)
         parts = split_domain(docs, rng)
         for split_name, part_docs in parts.items():
             splits[split_name].extend(part_docs)
@@ -361,7 +515,8 @@ def main() -> None:
             samples[domain] = docs[0]
 
     for domain, loader_fn in OOD_DOMAINS:
-        docs = collect_domain(domain, loader_fn, max_docs=args.ood_max)
+        cap = min(args.max_per_domain, args.ood_max) if args.max_per_domain > 0 else args.ood_max
+        docs = collect_domain(domain, loader_fn, max_docs=cap)
         rng.shuffle(docs)
         splits["ood"].extend(docs)
         summary[domain] = {
@@ -372,34 +527,33 @@ def main() -> None:
         if docs:
             samples[domain] = docs[0]
 
-    # Shuffle combined splits so domains are interleaved cleanly.
     for split_name, recs in splits.items():
         rng.shuffle(recs)
-        write_jsonl(OUT_DIR / f"{split_name}.jsonl", recs)
+        write_jsonl(args.out_dir / f"{split_name}.jsonl", recs)
 
     manifest = {
         "seed": SEED,
+        "pre_chatgpt_cutoff": PRE_CHATGPT_CUTOFF,
         "min_words": MIN_WORDS,
         "max_words": MAX_WORDS,
         "split_totals": {k: len(v) for k, v in splits.items()},
         "by_domain": summary,
     }
-    Path("results").mkdir(exist_ok=True)
-    Path("results/pool_manifest.json").write_text(json.dumps(manifest, indent=2))
-    Path("results/pool_samples.json").write_text(json.dumps(samples, indent=2, ensure_ascii=False))
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    args.manifest.write_text(json.dumps(manifest, indent=2))
+    args.samples.write_text(json.dumps(samples, indent=2, ensure_ascii=False))
 
-    print("\n=== Human Pool Summary ===")
-    print(f"{'domain':12s} {'total':>8s} {'avg_w':>6s} {'train':>7s} {'dev':>6s} {'golden':>7s} {'mining':>8s}")
+    print("\n=== v2 Human Pool Summary ===")
+    print(f"{'domain':14s} {'total':>8s} {'avg_w':>6s} {'train':>7s} {'dev':>6s} {'golden':>7s} {'mining':>8s}")
     for dom, s in summary.items():
         print(
-            f"{dom:12s} {s['total']:8d} {s['avg_words']:6.1f} "
+            f"{dom:14s} {s['total']:8d} {s['avg_words']:6.1f} "
             f"{s.get('train', 0):7d} {s.get('dev', 0):6d} "
             f"{s.get('golden', 0):7d} {s.get('mining', 0):8d}"
         )
     print("\nTotals:", manifest["split_totals"])
-    print("Saved splits to data/splits/ and manifest+samples to results/")
+    print(f"Saved splits to {args.out_dir}/")
 
-    # Flush and exit cleanly (datasets streaming occasionally keeps background threads alive).
     sys.stdout.flush()
     os._exit(0)
 

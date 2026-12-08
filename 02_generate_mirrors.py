@@ -233,18 +233,78 @@ def _call_stream(client: httpx.Client, body: dict) -> tuple[str, int, int]:
 
 
 # ---------------------------------------------------------------------------
-# Non-leaky mirror prompt builder + neutral output cleaning
+# Non-leaky mirror prompt builders (fresh, continuation, edit) + cleaning
 # ---------------------------------------------------------------------------
 
 NO_META = (
     "Do not include a title, section headings, word count, or any introductory "
-    "or concluding commentary — output ONLY the text itself."
+    "or concluding commentary - output ONLY the text itself."
 )
 
 PREAMBLE_RE = re.compile(
     r"^(?:sure|certainly|here(?:'s| is)|of course|okay)[^\n]{0,120}:\s*\n+",
     flags=re.I,
 )
+
+EDIT_PROMPTS = [
+    (
+        "Edit and polish the following passage for clarity, flow, and readability while "
+        "preserving all facts, arguments, and technical details. Keep roughly the same length. "
+        f"{NO_META}\n\n"
+    ),
+    (
+        "Revise the following draft so it reads smoothly and professionally, tightening "
+        "awkward phrasing and improving sentence structure without changing the meaning or length. "
+        f"{NO_META}\n\n"
+    ),
+    (
+        "Rewrite this passage in clearer, more polished prose while keeping every core point "
+        f"and roughly the same word count. {NO_META}\n\n"
+    ),
+    (
+        "Copy-edit the text below for publication quality, smoothing transitions and refining "
+        f"word choice while keeping the original substance intact. {NO_META}\n\n"
+    ),
+    (
+        "Improve the style, cohesion, and conciseness of this passage while preserving all "
+        f"technical claims and keeping a similar length. {NO_META}\n\n"
+    ),
+]
+
+
+def _pick_variant(doc_id: str, options: list[str]) -> str:
+    return options[sum(ord(c) for c in doc_id) % len(options)]
+
+
+def trigram_overlap(human_text: str, ai_text: str) -> float:
+    """Fraction of AI word 3-grams that appear verbatim in the human text."""
+    hw = re.findall(r"[a-z0-9']+", human_text.lower())
+    aw = re.findall(r"[a-z0-9']+", ai_text.lower())
+    if len(hw) < 3 or len(aw) < 3:
+        return 1.0
+    h3 = set(zip(hw, hw[1:], hw[2:]))
+    a3 = list(zip(aw, aw[1:], aw[2:]))
+    return sum(1 for g in a3 if g in h3) / len(a3)
+
+
+def split_for_continuation(text: str) -> tuple[str, str] | None:
+    """Split a long passage at a clean sentence boundary near 90-130 words."""
+    words = text.split()
+    if len(words) < 220:
+        return None
+    # Search for a sentence-ending token between word 80 and word 140.
+    split_idx = None
+    for idx in range(85, min(145, len(words) - 100)):
+        if words[idx].endswith((".", "?", "!")) and not re.match(r"^(?:Dr|Mr|Mrs|Ms|Prof|Fig|Eq|Sec|Ref|No|St|vs|al|e\.g|i\.e)\.$", words[idx], re.I):
+            split_idx = idx + 1
+            break
+    if split_idx is None:
+        split_idx = 110
+    prefix = " ".join(words[:split_idx]).strip()
+    cont = " ".join(words[split_idx:]).strip()
+    if len(cont.split()) < 100:
+        return None
+    return prefix, cont
 
 
 def summarize_topic(client: httpx.Client, doc: dict, tracker: SpendTracker) -> str:
@@ -261,76 +321,103 @@ def summarize_topic(client: httpx.Client, doc: dict, tracker: SpendTracker) -> s
 
 
 def build_mirror_prompt(client: httpx.Client, doc: dict, tracker: SpendTracker) -> tuple[str, str]:
-    """Return (mirror_prompt, brief_or_metadata_label) for a single human document."""
+    """Return (mirror_prompt, brief_or_metadata_label) for fresh-mode generation."""
     domain = doc["domain"]
     n_words = min(int(doc["n_words"]), 1200)
     meta = doc.get("meta") or {}
+    did = doc["id"]
 
     # --- 1-step metadata-direct domains (LLM never sees the human wording) ---
     if domain == "news" and meta.get("title"):
-        label = f"headline: {meta['title']}"
-        prompt = (
-            f"Write a news article for the headline: \"{meta['title']}\". "
-            f"Make it around {n_words} words long. {NO_META}"
-        )
-        return prompt, label
+        tmpl = _pick_variant(did, [
+            'Write a news article for the headline: "{title}". Aim for about {n} words. {no_meta}',
+            'Draft a journalistic report matching the headline "{title}" in roughly {n} words. {no_meta}',
+            'Compose a realistic news story under the headline "{title}" (~{n} words). {no_meta}',
+        ])
+        return tmpl.format(title=meta["title"], n=n_words, no_meta=NO_META), f"headline: {meta['title']}"
 
     if domain == "qa" and meta.get("question"):
-        label = f"question: {meta['question']}"
-        prompt = (
-            f"Write a clear, conversational Reddit r/explainlikeimfive answer to the "
-            f"question: \"{meta['question']}\". Make it around {n_words} words long. {NO_META}"
-        )
-        return prompt, label
+        tmpl = _pick_variant(did, [
+            'Write a clear, conversational Reddit r/explainlikeimfive answer to: "{q}". Around {n} words. {no_meta}',
+            'Answer this everyday question in accessible, plain language: "{q}" (~{n} words). {no_meta}',
+        ])
+        return tmpl.format(q=meta["question"], n=n_words, no_meta=NO_META), f"question: {meta['question']}"
 
     if domain == "creative" and meta.get("prompt"):
-        label = f"prompt: {meta['prompt']}"
-        prompt = (
-            f"Write a short story based on this writing prompt: \"{meta['prompt']}\". "
-            f"Make it around {n_words} words long. {NO_META}"
-        )
-        return prompt, label
+        tmpl = _pick_variant(did, [
+            'Write a short story based on this prompt: "{p}". Around {n} words. {no_meta}',
+            'Compose a piece of fiction inspired by: "{p}" (roughly {n} words). {no_meta}',
+        ])
+        return tmpl.format(p=meta["prompt"], n=n_words, no_meta=NO_META), f"prompt: {meta['prompt']}"
 
     if domain == "scientific" and meta.get("title"):
-        cat = meta.get("categories") or "science"
-        label = f"paper ({cat}): {meta['title']}"
-        prompt = (
-            f"Write a scientific arXiv-style abstract for a paper titled \"{meta['title']}\" "
-            f"(category: {cat}). Make it around {n_words} words long. {NO_META}"
-        )
-        return prompt, label
+        cat = meta.get("categories") or meta.get("field") or "science"
+        tmpl = _pick_variant(did, [
+            'Write a scholarly abstract for a paper titled "{title}" (field: {cat}). Around {n} words. {no_meta}',
+            'Draft an arXiv-style academic abstract for "{title}" in {cat} (~{n} words). {no_meta}',
+            'Compose a concise research paper abstract titled "{title}" ({cat}), about {n} words long. {no_meta}',
+        ])
+        return tmpl.format(title=meta["title"], cat=cat, n=n_words, no_meta=NO_META), f"paper ({cat}): {meta['title']}"
 
     if domain == "student" and (meta.get("assignment") or meta.get("prompt")):
         task = meta.get("assignment") or meta.get("prompt")
         label = f"essay prompt: {meta.get('prompt') or task[:80]}"
-        prompt = (
-            f"Write a student essay responding to this assignment: \"{task}\". "
-            f"Make it around {n_words} words long. {NO_META}"
-        )
+        prompt = f'Write a student essay responding to this assignment: "{task}". Around {n_words} words. {NO_META}'
         return prompt, label
 
-    # --- 2-step brief-then-write domains (reviews, wikipedia, books, esl, email) ---
+    # --- 2-step brief-then-write domains ---
     brief = summarize_topic(client, doc, tracker)
     if domain == "reviews":
         rating = meta.get("rating", 4)
-        prompt = (
-            f"Write a {rating}-star customer review matching this brief: {brief} "
-            f"Make it around {n_words} words long. {NO_META}"
-        )
+        prompt = f"Write a {rating}-star customer review matching this brief: {brief} Around {n_words} words. {NO_META}"
         return prompt, f"{rating}-star brief: {brief}"
 
+    if domain == "academic_body":
+        field = meta.get("field") or "academic research"
+        title = meta.get("title") or ""
+        t_part = f' from a paper titled "{title[:140]}"' if title else ""
+        tmpl = _pick_variant(did, [
+            "Write a body section{t} in {field} covering this brief: {b} Use standard scholarly prose (around {n} words). {no_meta}",
+            "Draft a multi-paragraph {field} research paper excerpt{t} based on: {b} Aim for ~{n} words in formal academic style. {no_meta}",
+        ])
+        return tmpl.format(t=t_part, field=field, b=brief, n=n_words, no_meta=NO_META), f"{field} brief: {brief}"
+
     style_map = {
-        "wikipedia": "the opening paragraphs of a neutral Wikipedia encyclopedia article",
+        "wikipedia": "a multi-paragraph neutral Wikipedia encyclopedia article excerpt",
         "books": "a literary book excerpt matching the setting, era, and narrative voice",
         "esl": "a straightforward student essay written in clear, everyday English",
         "email": "a realistic workplace email",
+        "web_prose": "a natural web article or blog post matching the subject and tone",
+        "tech_qa": "a clear technical Q&A explanation or forum answer",
     }
     kind = style_map.get(domain, f"a {domain} passage")
-    prompt = (
-        f"Write {kind} based on this brief: {brief} "
-        f"Make it around {n_words} words long. {NO_META}"
-    )
+    prompt = f"Write {kind} based on this brief: {brief} Around {n_words} words. {NO_META}"
     return prompt, f"brief: {brief}"
+
+
+def build_continuation_prompt(doc: dict) -> tuple[str, str, str] | None:
+    """Return (prompt, label, human_continuation) for continuation mode."""
+    parts = split_for_continuation(doc["text"])
+    if parts is None:
+        return None
+    prefix, human_cont = parts
+    target_w = min(900, len(human_cont.split()))
+    domain = doc["domain"]
+    field = (doc.get("meta") or {}).get("field") or domain
+    prompt = (
+        f"Continue the following {field} passage seamlessly in the exact same style, register, "
+        f"and level of detail for about {target_w} words. Do NOT repeat the text given below - "
+        f"start immediately where it leaves off. {NO_META}\n\n{prefix}"
+    )
+    return prompt, f"continuation ({field}, prefix {len(prefix.split())}w)", human_cont
+
+
+def build_edit_prompt(doc: dict) -> tuple[str, str] | None:
+    """Return (prompt, label) for AI-edit / polish mode."""
+    if doc["n_words"] < 80 or doc["n_words"] > 750:
+        return None
+    tmpl = _pick_variant(doc["id"], EDIT_PROMPTS)
+    return tmpl + doc["text"], f"edit ({doc['domain']}, {doc['n_words']}w)"
 
 
 def clean_mirror(raw: str) -> str | None:
@@ -387,11 +474,14 @@ def write_sample_pairs_md(path: Path, human_by_id: dict[str, dict], mirrors: lis
     for dom in sorted(by_dom.keys()):
         lines.append(f"## Domain: `{dom}`\n")
         for i, m in enumerate(by_dom[dom], 1):
-            h = human_by_id[m["source_id"]]
-            lines.append(f"### {dom} #{i} — `{m['model']}` | Human {h['n_words']}w vs. AI {m['n_words']}w")
+            h_text = m.get("human_text") or human_by_id[m["source_id"]]["text"]
+            h_words = m.get("human_words", len(h_text.split()))
+            mode = m.get("mode", "fresh")
+            sl = m.get("soft_label", 1.0)
+            lines.append(f"### {dom} #{i} [{mode}, y={sl}] - `{m['model']}` | Human {h_words}w vs. AI {m['n_words']}w")
             lines.append(f"**Conditioning ({m['prompt_label'][:180]})**\n")
             lines.append("**Human (pre-2022):**")
-            lines.append(f"> {h['text'][:900].replace(chr(10), chr(10) + '> ')}\n")
+            lines.append(f"> {h_text[:900].replace(chr(10), chr(10) + '> ')}\n")
             lines.append("**AI Mirror:**")
             lines.append(f"> {m['text'][:900].replace(chr(10), chr(10) + '> ')}\n")
             lines.append("---\n")
@@ -401,8 +491,10 @@ def write_sample_pairs_md(path: Path, human_by_id: dict[str, dict], mirrors: lis
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate synthetic AI mirrors via Together AI.")
-    ap.add_argument("--source", type=Path, required=True, help="Input human JSONL (e.g. data/splits/train.jsonl)")
+    ap.add_argument("--source", type=Path, required=True, help="Input human JSONL (e.g. data/splits_v2/train.jsonl)")
     ap.add_argument("--out", type=Path, required=True, help="Output mirror JSONL path")
+    ap.add_argument("--mode", choices=["fresh", "continuation", "edit"], default="fresh")
+    ap.add_argument("--domains", nargs="+", default=None, help="Optional domain filter (e.g. academic_body scientific)")
     ap.add_argument("--n", type=int, default=600, help="Number of docs to mirror (0 = all)")
     ap.add_argument("--roster", choices=["train", "heldout"], default="train")
     ap.add_argument("--workers", type=int, default=16, help="Concurrent API workers")
@@ -425,6 +517,13 @@ def main() -> None:
         raise SystemExit(f"Another process is already writing to {args.out}.")
 
     source_docs = [json.loads(line) for line in args.source.open(encoding="utf-8") if line.strip()]
+    if args.domains:
+        allow = set(args.domains)
+        source_docs = [d for d in source_docs if d["domain"] in allow]
+    if args.mode == "continuation":
+        source_docs = [d for d in source_docs if d["n_words"] >= 220]
+    elif args.mode == "edit":
+        source_docs = [d for d in source_docs if 80 <= d["n_words"] <= 750]
     target_docs = select_balanced(source_docs, args.n, seed=args.seed)
     human_by_id = {d["id"]: d for d in target_docs}
 
@@ -465,10 +564,26 @@ def main() -> None:
 
     def process_one(doc: dict, model: str) -> None:
         nonlocal ok_count, rej_count, err_count
+        human_cont: str | None = None
         try:
-            prompt, label = build_mirror_prompt(client, doc, tracker)
+            if args.mode == "fresh":
+                prompt, label = build_mirror_prompt(client, doc, tracker)
+                target_w = doc["n_words"]
+            elif args.mode == "continuation":
+                built = build_continuation_prompt(doc)
+                if built is None:
+                    return
+                prompt, label, human_cont = built
+                target_w = len(human_cont.split())
+            else:  # edit
+                built = build_edit_prompt(doc)
+                if built is None:
+                    return
+                prompt, label = built
+                target_w = doc["n_words"]
+
             # Generous output cap (~3x target words, min 600); billing is usage-based.
-            max_tok = max(600, min(3500, int(doc["n_words"] * 3.0)))
+            max_tok = max(600, min(3500, int(target_w * 3.0)))
             raw, ptok, ctok = call_together(client, model, prompt, max_tokens=max_tok, tracker=tracker)
             cleaned = clean_mirror(raw)
         except BudgetExceeded:
@@ -478,30 +593,52 @@ def main() -> None:
                 err_count += 1
                 per_model_stats[model]["err"] += 1
                 with rejected_path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps({"source_id": doc["id"], "domain": doc["domain"], "model": model, "error": str(e)[:200]}) + "\n")
+                    f.write(json.dumps({"source_id": doc["id"], "domain": doc["domain"], "model": model, "mode": args.mode, "error": str(e)[:200]}) + "\n")
             return
+
+        # Mode-specific quality checks & soft-label computation.
+        rej_reason: str | None = None
+        soft_label = 1.0
+        overlap: float | None = None
+        if cleaned is None:
+            rej_reason = "under_min_words"
+        elif args.mode == "edit":
+            if len(cleaned.split()) < int(0.45 * doc["n_words"]):
+                rej_reason = "edit_too_short"
+            else:
+                overlap = round(trigram_overlap(doc["text"], cleaned), 4)
+                if overlap > 0.78:
+                    rej_reason = f"edit_too_verbatim({overlap:.2f})"
+                else:
+                    soft_label = round(min(0.95, max(0.35, 1.0 - overlap)), 4)
 
         with write_lock:
             per_model_stats[model]["ptok"] += ptok
             per_model_stats[model]["ctok"] += ctok
-            if cleaned is None:
+            if rej_reason is not None:
                 rej_count += 1
                 per_model_stats[model]["rej"] += 1
                 with rejected_path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps({"source_id": doc["id"], "domain": doc["domain"], "model": model, "reason": "under_min_words", "raw": raw[:300]}) + "\n")
+                    f.write(json.dumps({"source_id": doc["id"], "domain": doc["domain"], "model": model, "mode": args.mode, "reason": rej_reason, "raw": raw[:300]}) + "\n")
             else:
                 ok_count += 1
                 per_model_stats[model]["ok"] += 1
                 rec = {
-                    "id": f"ai_{doc['id']}",
+                    "id": f"ai_{args.mode}_{doc['id']}",
                     "source_id": doc["id"],
                     "domain": doc["domain"],
                     "model": model,
+                    "mode": args.mode,
+                    "soft_label": soft_label,
                     "n_words": len(cleaned.split()),
-                    "human_words": doc["n_words"],
+                    "human_words": len(human_cont.split()) if human_cont else doc["n_words"],
                     "prompt_label": label,
                     "text": cleaned,
                 }
+                if human_cont is not None:
+                    rec["human_text"] = human_cont
+                if overlap is not None:
+                    rec["edit_overlap"] = overlap
                 new_mirrors.append(rec)
                 with args.out.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")

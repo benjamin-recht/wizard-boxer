@@ -54,7 +54,8 @@ def load_scorer(model_dir: Path, batch_size: int, device_arg: str):
 
     if mtype == "bow":
         pipe = joblib.load(model_dir / "pipeline.joblib")
-        return name, meta, lambda texts: pipe.predict_proba(texts)[:, 1]
+        mask_digits = bool(meta.get("mask_digits", False))
+        return name, meta, lambda texts: pipe.predict_proba([normalize_text(t, mask_digits=mask_digits) for t in texts])[:, 1]
 
     import torch
     from transformers import AutoModel, AutoTokenizer
@@ -63,20 +64,21 @@ def load_scorer(model_dir: Path, batch_size: int, device_arg: str):
     device = nm.pick_device(device_arg)
     backbone = meta["backbone"]
     max_len = int(meta.get("max_length", 512))
+    mask_digits = bool(meta.get("mask_digits", False))
     tokenizer = AutoTokenizer.from_pretrained(backbone)
 
     if mtype == "neural-frozen":
         clf = joblib.load(model_dir / "probe.joblib")
         encoder = AutoModel.from_pretrained(backbone).to(device)
         return name, meta, lambda texts: clf.predict_proba(
-            nm.extract_embeddings(encoder, tokenizer, texts, device, max_length=max_len, batch_size=batch_size)
+            nm.extract_embeddings(encoder, tokenizer, [normalize_text(t, mask_digits=mask_digits) for t in texts], device, max_length=max_len, batch_size=batch_size)
         )[:, 1]
 
     if mtype == "neural-finetune":
         model = nm.BinaryTextDetector(backbone).to(device)
         model.load_state_dict(torch.load(model_dir / "weights.pt", map_location=device, weights_only=True))
         return name, meta, lambda texts: nm.predict_finetuned(
-            model, tokenizer, texts, device, max_length=max_len, batch_size=batch_size
+            model, tokenizer, [normalize_text(t, mask_digits=mask_digits) for t in texts], device, max_length=max_len, batch_size=batch_size
         )
 
     raise ValueError(f"Unknown model_type: {mtype}")
@@ -151,7 +153,7 @@ def main() -> None:
 
     pbar = tqdm(desc="mining", unit="doc")
     for chunk in iter_jsonl_chunks(args.mining, args.chunk_size, limit=args.limit):
-        texts = [normalize_text(r["text"]) for r in chunk]
+        texts = [r["text"] for r in chunk]
         model_scores = {name: fn(texts) for name, _, fn in scorers}
 
         for i, rec in enumerate(chunk):

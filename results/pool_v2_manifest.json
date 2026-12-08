@@ -1,0 +1,116 @@
+{
+  "seed": 42,
+  "pre_chatgpt_cutoff": "2022-11-01",
+  "min_words": 50,
+  "max_words": 1500,
+  "split_totals": {
+    "train": 136437,
+    "dev": 19477,
+    "mining": 460681,
+    "golden": 105322,
+    "ood": 15000
+  },
+  "by_domain": {
+    "scientific": {
+      "total": 99976,
+      "avg_words": 143.6,
+      "golden": 12000,
+      "dev": 2000,
+      "train": 15000,
+      "mining": 70976
+    },
+    "academic_body": {
+      "total": 80000,
+      "avg_words": 498.9,
+      "golden": 12002,
+      "dev": 2002,
+      "train": 15000,
+      "mining": 50996
+    },
+    "web_prose": {
+      "total": 79837,
+      "avg_words": 434.1,
+      "golden": 11975,
+      "dev": 2000,
+      "train": 15000,
+      "mining": 50862
+    },
+    "wikipedia": {
+      "total": 80000,
+      "avg_words": 193.7,
+      "golden": 12000,
+      "dev": 2000,
+      "train": 15000,
+      "mining": 51000
+    },
+    "tech_qa": {
+      "total": 60000,
+      "avg_words": 421.4,
+      "golden": 9000,
+      "dev": 1800,
+      "train": 12000,
+      "mining": 37200
+    },
+    "news": {
+      "total": 60000,
+      "avg_words": 392.2,
+      "golden": 9000,
+      "dev": 1800,
+      "train": 12000,
+      "mining": 37200
+    },
+    "reviews": {
+      "total": 60000,
+      "avg_words": 161.1,
+      "golden": 9000,
+      "dev": 1800,
+      "train": 12000,
+      "mining": 37200
+    },
+    "qa": {
+      "total": 60000,
+      "avg_words": 214.3,
+      "golden": 9000,
+      "dev": 1800,
+      "train": 12000,
+      "mining": 37200
+    },
+    "creative": {
+      "total": 60000,
+      "avg_words": 507.7,
+      "golden": 9000,
+      "dev": 1800,
+      "train": 12000,
+      "mining": 37200
+    },
+    "books": {
+      "total": 60000,
+      "avg_words": 493.8,
+      "golden": 9030,
+      "dev": 1813,
+      "train": 12017,
+      "mining": 37140
+    },
+    "student": {
+      "total": 18195,
+      "avg_words": 411.2,
+      "golden": 2729,
+      "dev": 545,
+      "train": 3639,
+      "mining": 11282
+    },
+    "esl": {
+      "total": 3909,
+      "avg_words": 430.7,
+      "golden": 586,
+      "dev": 117,
+      "train": 781,
+      "mining": 2425
+    },
+    "email": {
+      "total": 15000,
+      "avg_words": 261.1,
+      "ood": 15000
+    }
+  }
+}

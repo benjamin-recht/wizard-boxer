@@ -1,42 +1,44 @@
 """Shared data loading, neutral text normalization, and threshold calibration helpers.
 
-Neutral normalization lives here, and runs identically on human + AI text.
-
-Small corpus-specific formatting tokens my slip through earlier checks
-    (e.g. ELI5's `[link](_URL_4_)` placeholders or old arXiv LaTeX quotes
-  ``like this''). Applying the exact same lightweight normalization to EVERY text
-  at train and inference time guarantees neither classifier can cheat on them.
+Neutral normalization runs identically on human and AI text at train and eval time:
+  - NFKC normalization (fixes PDF ligatures like `fi`/`fl` and weird spaces)
+  - Straightens typographic curly quotes and LaTeX ``...'' quotes
+  - Strips ELI5 `[link](_URL_4_)` artifacts
+  - Optional digit masking (`mask_digits=True`, replacing digits with `0`) so
+    classifiers cannot key on post-2022 years/vintage (`2024`, `2025`, `2026`).
 """
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 import numpy as np
 
-# ELI5 replaces URLs with markdown links like `[the milky way](_URL_4_)`.
 ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
+DIGITS_RE = re.compile(r"\d+(?:[.,]\d+)*")
+PDF_RUNON_RE = re.compile(r"([a-z])\.([A-Z][a-z])")
 
 
-def normalize_text(text: str) -> str:
+def normalize_text(text: str, mask_digits: bool = False) -> str:
     """Apply neutral formatting cleanup identically to human and AI text."""
+    text = unicodedata.normalize("NFKC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = ELI5_LINK_RE.sub(r"\1", text)
     text = ELI5_BARE_URL_RE.sub("", text)
-    # Normalize LaTeX double-backtick quotes and typographic curly quotes/apostrophes.
-    # Word processors (e.g., Google Docs, MS Word, Pages) auto-convert straight quotes
-    # to curly quotes; without this, a detector cheats on `’` and falsely flags real
-    # human Word/Docs essays.
+    text = PDF_RUNON_RE.sub(r"\1. \2", text)
     text = text.replace("``", '"').replace("''", '"')
     text = text.replace("\u2018", "'").replace("\u2019", "'")
     text = text.replace("\u201c", '"').replace("\u201d", '"')
+    if mask_digits:
+        text = DIGITS_RE.sub("0", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
 
-def load_jsonl(path: Path, limit: int | None = None) -> list[dict]:
+def load_jsonl(path: Path, limit: int | None = None, mask_digits: bool = False) -> list[dict]:
     """Read a JSONL file into memory, applying neutral normalization to `text`."""
     records: list[dict] = []
     with path.open(encoding="utf-8") as f:
@@ -44,7 +46,9 @@ def load_jsonl(path: Path, limit: int | None = None) -> list[dict]:
             if not line.strip():
                 continue
             rec = json.loads(line)
-            rec["text"] = normalize_text(rec["text"])
+            rec["text"] = normalize_text(rec["text"], mask_digits=mask_digits)
+            if "human_text" in rec and rec["human_text"]:
+                rec["human_text"] = normalize_text(rec["human_text"], mask_digits=mask_digits)
             records.append(rec)
             if limit is not None and len(records) >= limit:
                 break
@@ -55,54 +59,67 @@ def load_paired_dataset(
     human_paths: list[Path],
     mirror_paths: list[Path],
     max_pairs: int | None = None,
+    mask_digits: bool = False,
+    soft_labels: bool = False,
+    min_soft_label: float = 0.0,
 ) -> tuple[list[str], np.ndarray, list[dict]]:
-    """Build a balanced (human=0, AI=1) dataset matched strictly by `source_id`.
+    """Build a balanced (human=0, AI=1 or soft_label) dataset matched by `source_id`.
 
-    A Pangram design principle balances the training data set by pairing every AI mirror 
-    with its human twin.
+    Supports all three v2 mirror modes:
+      - `fresh` / `edit`: pairs `human_by_id[source_id]["text"]` with `m["text"]`.
+      - `continuation`: pairs `m["human_text"]` (the exact human continuation
+        after the shared prefix) with `m["text"]` (the AI continuation).
     """
     human_by_id: dict[str, dict] = {}
     for hp in human_paths:
-        for rec in load_jsonl(hp):
+        for rec in load_jsonl(hp, mask_digits=mask_digits):
             human_by_id[rec["id"]] = rec
 
     mirrors: list[dict] = []
-    seen_ids: set[str] = set()
+    seen_keys: set[tuple[str, str]] = set()
     for mp in mirror_paths:
-        for rec in load_jsonl(mp):
+        for rec in load_jsonl(mp, mask_digits=mask_digits):
             sid = rec["source_id"]
-            if sid in human_by_id and sid not in seen_ids:
-                seen_ids.add(sid)
+            mode = rec.get("mode", "fresh")
+            sl = float(rec.get("soft_label", 1.0))
+            if sl < min_soft_label:
+                continue
+            has_human = bool(rec.get("human_text")) or (sid in human_by_id)
+            key = (sid, mode)
+            if has_human and key not in seen_keys:
+                seen_keys.add(key)
                 mirrors.append(rec)
 
     if max_pairs is not None and max_pairs < len(mirrors):
         mirrors = mirrors[:max_pairs]
 
-    texts, labels, meta = [], [], []
+    texts: list[str] = []
+    labels: list[float] = []
+    meta: list[dict] = []
     for m in mirrors:
-        h = human_by_id[m["source_id"]]
-        texts.append(h["text"])
-        labels.append(0)
-        meta.append({"id": h["id"], "domain": h["domain"], "model": "human"})
+        h_rec = human_by_id.get(m["source_id"])
+        h_text = m["human_text"] if m.get("human_text") else h_rec["text"]
+        dom = m.get("domain") or (h_rec["domain"] if h_rec else "unknown")
+        mode = m.get("mode", "fresh")
 
+        texts.append(h_text)
+        labels.append(0.0)
+        meta.append({"id": m["source_id"], "domain": dom, "model": "human", "mode": mode})
+
+        y_ai = float(m.get("soft_label", 1.0)) if soft_labels else 1.0
         texts.append(m["text"])
-        labels.append(1)
-        meta.append({"id": m["id"], "domain": m["domain"], "model": m["model"]})
+        labels.append(y_ai)
+        meta.append({"id": m["id"], "domain": dom, "model": m["model"], "mode": mode, "soft_label": y_ai})
 
-    return texts, np.array(labels, dtype=np.int64), meta
+    dtype = np.float32 if soft_labels else np.int64
+    return texts, np.array(labels, dtype=dtype), meta
 
 
 def calibrate_thresholds(
     human_scores: np.ndarray,
     target_fprs: tuple[float, ...] = (0.01, 0.001),
 ) -> dict[str, float]:
-    """Choose score thresholds on a held-out human dev set to hit target FPRs.
-
-    Why quantile calibration?
-      A raw 0.5 threshold often gives a 1-3% false-positive rate. False accusations 
-      are worse than missed detections. Therefore, Pangram calibrates operating points 
-      at <=1% and <=0.1% FPR.
-    """
+    """Choose score thresholds on a held-out human dev set to hit target FPRs."""
     thresholds = {"thr_0.5": 0.5}
     for fpr in target_fprs:
         key = f"fpr_{fpr}"

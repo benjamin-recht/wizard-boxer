@@ -32,7 +32,7 @@ import joblib
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from data_utils import load_jsonl
+from data_utils import load_jsonl, normalize_text
 
 
 def _load_neural_module():
@@ -47,10 +47,12 @@ def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_
     """Unified scorer: works identically for `bow`, `neural-frozen`, and `neural-finetune`."""
     meta = json.loads((model_dir / "meta.json").read_text())
     mtype = meta["model_type"]
+    mask_digits = bool(meta.get("mask_digits", False))
+    norm_texts = [normalize_text(t, mask_digits=mask_digits) for t in texts]
 
     if mtype == "bow":
         pipe = joblib.load(model_dir / "pipeline.joblib")
-        return pipe.predict_proba(texts)[:, 1]
+        return pipe.predict_proba(norm_texts)[:, 1]
 
     import torch
     from transformers import AutoTokenizer
@@ -65,14 +67,14 @@ def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_
         clf = joblib.load(model_dir / "probe.joblib")
         tokenizer = AutoTokenizer.from_pretrained(backbone)
         encoder = AutoModel.from_pretrained(backbone).to(device)
-        emb = nm.extract_embeddings(encoder, tokenizer, texts, device, max_length=max_len, batch_size=batch_size)
+        emb = nm.extract_embeddings(encoder, tokenizer, norm_texts, device, max_length=max_len, batch_size=batch_size)
         return clf.predict_proba(emb)[:, 1]
 
     if mtype == "neural-finetune":
         tokenizer = AutoTokenizer.from_pretrained(backbone)
         model = nm.BinaryTextDetector(backbone).to(device)
         model.load_state_dict(torch.load(model_dir / "weights.pt", map_location=device, weights_only=True))
-        return nm.predict_finetuned(model, tokenizer, texts, device, max_length=max_len, batch_size=batch_size)
+        return nm.predict_finetuned(model, tokenizer, norm_texts, device, max_length=max_len, batch_size=batch_size)
 
     raise ValueError(f"Unknown model_type: {mtype}")
 
@@ -126,11 +128,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Evaluate any saved BoW or Neural detector.")
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--golden", type=Path, required=True)
-    ap.add_argument("--golden-limit", type=int, default=10_000)
-    ap.add_argument("--ai-eval", type=Path, required=True, help="In-roster held-out AI mirrors")
-    ap.add_argument("--ai-heldout", type=Path, default=None, help="Unseen-generator AI mirrors")
+    ap.add_argument("--golden-limit", type=int, default=10_000, help="0 = all")
+    ap.add_argument("--ai-eval", type=Path, nargs="+", required=True, help="In-roster held-out AI mirrors")
+    ap.add_argument("--ai-heldout", type=Path, nargs="+", default=None, help="Unseen-generator AI mirrors")
     ap.add_argument("--ood", type=Path, default=None, help="OOD human split (Enron email)")
-    ap.add_argument("--ood-limit", type=int, default=5_000)
+    ap.add_argument("--ood-limit", type=int, default=5_000, help="0 = all")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--out", type=Path, required=True)
@@ -139,8 +141,10 @@ def main() -> None:
     meta = json.loads((args.model / "meta.json").read_text())
     thresholds: dict[str, float] = meta["thresholds"]
 
-    golden_docs = load_jsonl(args.golden, limit=args.golden_limit)
-    ai_eval_docs = load_jsonl(args.ai_eval)
+    g_lim = None if args.golden_limit <= 0 else args.golden_limit
+    o_lim = None if args.ood_limit <= 0 else args.ood_limit
+    golden_docs = load_jsonl(args.golden, limit=g_lim)
+    ai_eval_docs = [d for p in args.ai_eval for d in load_jsonl(p)]
 
     print(f"=== Evaluating {args.model} ({meta['model_type']}) ===")
     golden_scores = score_texts(args.model, [d["text"] for d in golden_docs], args.batch_size, args.device)
@@ -154,13 +158,14 @@ def main() -> None:
         "ai_in_roster": eval_ai_split(ai_eval_docs, ai_eval_scores, golden_scores, thresholds),
     }
 
-    if args.ai_heldout and args.ai_heldout.exists():
-        held_docs = load_jsonl(args.ai_heldout)
-        held_scores = score_texts(args.model, [d["text"] for d in held_docs], args.batch_size, args.device)
-        report["ai_unseen_generators"] = eval_ai_split(held_docs, held_scores, golden_scores, thresholds)
+    if args.ai_heldout:
+        held_docs = [d for p in args.ai_heldout if p.exists() for d in load_jsonl(p)]
+        if held_docs:
+            held_scores = score_texts(args.model, [d["text"] for d in held_docs], args.batch_size, args.device)
+            report["ai_unseen_generators"] = eval_ai_split(held_docs, held_scores, golden_scores, thresholds)
 
     if args.ood and args.ood.exists():
-        ood_docs = load_jsonl(args.ood, limit=args.ood_limit)
+        ood_docs = load_jsonl(args.ood, limit=o_lim)
         ood_scores = score_texts(args.model, [d["text"] for d in ood_docs], args.batch_size, args.device)
         report["ood"] = eval_human_split(ood_docs, ood_scores, thresholds)
 

@@ -326,10 +326,12 @@ def main() -> None:
     ap.add_argument("--train-human", type=Path, nargs="+", required=True)
     ap.add_argument("--train-mirrors", type=Path, nargs="+", required=True)
     ap.add_argument("--dev-human", type=Path, required=True)
-    ap.add_argument("--dev-mirrors", type=Path, required=True)
+    ap.add_argument("--dev-mirrors", type=Path, nargs="+", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs")
-    ap.add_argument("--dev-human-limit", type=int, default=2000, help="Dev human docs for threshold calibration")
+    ap.add_argument("--mask-digits", action="store_true", help="Replace digits with 0 to prevent year/vintage shortcuts")
+    ap.add_argument("--soft-labels", action="store_true", help="Use continuous [0,1] soft labels for AI-edited mirrors (finetune mode)")
+    ap.add_argument("--dev-human-limit", type=int, default=0, help="Dev human docs for threshold calibration (0 = all)")
     ap.add_argument("--max-length", type=int, default=512, help="Tokenizer max sequence length")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR), help="Embedding cache dir for frozen mode (empty to disable)")
@@ -346,13 +348,18 @@ def main() -> None:
 
     t0 = time.time()
     device = pick_device(args.device)
-    train_texts, train_y, _ = load_paired_dataset(args.train_human, args.train_mirrors, max_pairs=args.max_pairs)
+    use_soft = bool(args.soft_labels and args.mode == "finetune")
+    train_texts, train_y, _ = load_paired_dataset(
+        args.train_human, args.train_mirrors, max_pairs=args.max_pairs,
+        mask_digits=args.mask_digits, soft_labels=use_soft,
+    )
     n_pairs = len(train_texts) // 2
 
-    dev_h_texts = [d["text"] for d in load_jsonl(args.dev_human, limit=args.dev_human_limit)]
-    dev_a_texts = [d["text"] for d in load_jsonl(args.dev_mirrors)]
+    dev_limit = None if args.dev_human_limit <= 0 else args.dev_human_limit
+    dev_h_texts = [d["text"] for d in load_jsonl(args.dev_human, limit=dev_limit, mask_digits=args.mask_digits)]
+    dev_a_texts = [d["text"] for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits)]
 
-    print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device}")
+    print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device} | mask_digits={args.mask_digits} | soft_labels={use_soft}")
     print(f"Train: {len(train_texts):,} docs ({n_pairs:,} pairs) | Dev: {len(dev_h_texts):,} human / {len(dev_a_texts):,} AI")
 
     if args.mode == "frozen":
@@ -381,6 +388,9 @@ def main() -> None:
         "model_type": f"neural-{args.mode}",
         "backbone": args.backbone,
         "max_length": args.max_length,
+        "mask_digits": args.mask_digits,
+        "soft_labels": use_soft,
+        "unfreeze_last_k": args.unfreeze_last_k if args.mode == "finetune" else None,
         "device": str(device),
         "n_train_pairs": n_pairs,
         "train_seconds": elapsed,
