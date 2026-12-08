@@ -1,0 +1,179 @@
+{
+  "n_frontier_mirrors": 223,
+  "n_paired_human": 100,
+  "n_golden_human": 20000,
+  "models": {
+    "v2_r0_ft": {
+      "model_type": "neural-finetune",
+      "n_docs": 223,
+      "roc_auc": 0.99988,
+      "by_threshold": {
+        "thr_0.5": {
+          "threshold": 0.5,
+          "recall": 0.99103
+        },
+        "fpr_0.01": {
+          "threshold": 0.5,
+          "recall": 0.99103
+        },
+        "fpr_0.001": {
+          "threshold": 0.90655,
+          "recall": 0.96413
+        }
+      },
+      "by_model": {
+        "anthropic/claude-sonnet-5-5": {
+          "n": 100,
+          "thr_0.5": 0.98,
+          "fpr_0.01": 0.98,
+          "fpr_0.001": 0.94,
+          "roc_auc_vs_golden": 0.99982,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9793,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 11,
+              "recall": 0.909
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 0.909
+            }
+          }
+        },
+        "google/gemini-3.5-flash": {
+          "n": 24,
+          "thr_0.5": 1.0,
+          "fpr_0.01": 1.0,
+          "fpr_0.001": 1.0,
+          "roc_auc_vs_golden": 0.99998,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9999,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 1,
+              "recall": 1.0
+            }
+          }
+        },
+        "openai/gpt-5.5": {
+          "n": 99,
+          "thr_0.5": 1.0,
+          "fpr_0.01": 1.0,
+          "fpr_0.001": 0.9798,
+          "roc_auc_vs_golden": 0.99993,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9956,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 10,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 1.0
+            }
+          }
+        }
+      },
+      "golden_fpr": {
+        "thr_0.5": 0.0024,
+        "fpr_0.01": 0.0024,
+        "fpr_0.001": 0.00095
+      },
+      "paired_human_fpr": {
+        "thr_0.5": 0.0,
+        "fpr_0.01": 0.0,
+        "fpr_0.001": 0.0
+      }
+    }
+  }
+}

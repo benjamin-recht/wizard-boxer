@@ -1,0 +1,226 @@
+{
+  "v2_r0_ft": {
+    "model_type": "neural-finetune",
+    "splits": {
+      "test": {
+        "counts": {
+          "human": 2010,
+          "ai_edited": 2010,
+          "ai_generated": 2021
+        },
+        "binary_human_vs_ai": {
+          "roc_auc": 0.99968,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "human_fpr": 0.00299,
+              "ai_recall": 0.98911,
+              "f1": 0.99305
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "human_fpr": 0.00299,
+              "ai_recall": 0.98911,
+              "f1": 0.99305
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "human_fpr": 0.00149,
+              "ai_recall": 0.94161,
+              "f1": 0.96919
+            }
+          },
+          "by_model": {
+            "claude-sonnet-4-20250514": {
+              "n": 620,
+              "thr_0.5": 0.98387,
+              "fpr_0.01": 0.98387,
+              "fpr_0.001": 0.95161
+            },
+            "gemini-2.5-flash": {
+              "n": 666,
+              "thr_0.5": 0.99099,
+              "fpr_0.01": 0.99099,
+              "fpr_0.001": 0.95796
+            },
+            "gpt-4.1-2025-04-14": {
+              "n": 698,
+              "thr_0.5": 0.99284,
+              "fpr_0.01": 0.99284,
+              "fpr_0.001": 0.91691
+            },
+            "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
+              "n": 37,
+              "thr_0.5": 0.97297,
+              "fpr_0.01": 0.97297,
+              "fpr_0.001": 0.94595
+            }
+          }
+        },
+        "edited_human_vs_edit": {
+          "roc_auc": 0.93665,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "edit_recall": 0.46269
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "edit_recall": 0.46269
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "edit_recall": 0.20398
+            }
+          }
+        },
+        "spearman_vs_soft_ngrams": 0.89182,
+        "mean_p_ai": {
+          "human_written": 0.0049,
+          "ai_edited": 0.4653,
+          "ai_generated": 0.9768
+        }
+      },
+      "test_enron": {
+        "counts": {
+          "human": 1992,
+          "ai_edited": 2308,
+          "ai_generated": 1847
+        },
+        "binary_human_vs_ai": {
+          "roc_auc": 0.99962,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "human_fpr": 0.0,
+              "ai_recall": 0.89659,
+              "f1": 0.94548
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "human_fpr": 0.0,
+              "ai_recall": 0.89659,
+              "f1": 0.94548
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "human_fpr": 0.0,
+              "ai_recall": 0.41148,
+              "f1": 0.58305
+            }
+          },
+          "by_model": {
+            "claude-sonnet-4-20250514": {
+              "n": 748,
+              "thr_0.5": 0.89706,
+              "fpr_0.01": 0.89706,
+              "fpr_0.001": 0.50936
+            },
+            "gemini-2.5-flash": {
+              "n": 427,
+              "thr_0.5": 0.8548,
+              "fpr_0.01": 0.8548,
+              "fpr_0.001": 0.36534
+            },
+            "gpt-4.1-2025-04-14": {
+              "n": 555,
+              "thr_0.5": 0.93153,
+              "fpr_0.01": 0.93153,
+              "fpr_0.001": 0.32973
+            },
+            "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
+              "n": 117,
+              "thr_0.5": 0.88034,
+              "fpr_0.01": 0.88034,
+              "fpr_0.001": 0.34188
+            }
+          }
+        },
+        "edited_human_vs_edit": {
+          "roc_auc": 0.9484,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "edit_recall": 0.2786
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "edit_recall": 0.2786
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "edit_recall": 0.05546
+            }
+          }
+        },
+        "spearman_vs_soft_ngrams": 0.87556,
+        "mean_p_ai": {
+          "human_written": 0.0016,
+          "ai_edited": 0.3237,
+          "ai_generated": 0.7824
+        }
+      },
+      "test_llama": {
+        "counts": {
+          "human": 2010,
+          "ai_edited": 1855,
+          "ai_generated": 2012
+        },
+        "binary_human_vs_ai": {
+          "roc_auc": 0.9998,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "human_fpr": 0.00299,
+              "ai_recall": 0.99254,
+              "f1": 0.99477
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "human_fpr": 0.00299,
+              "ai_recall": 0.99254,
+              "f1": 0.99477
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "human_fpr": 0.00149,
+              "ai_recall": 0.95825,
+              "f1": 0.97794
+            }
+          },
+          "by_model": {
+            "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
+              "n": 2012,
+              "thr_0.5": 0.99254,
+              "fpr_0.01": 0.99254,
+              "fpr_0.001": 0.95825
+            }
+          }
+        },
+        "edited_human_vs_edit": {
+          "roc_auc": 0.91964,
+          "by_threshold": {
+            "thr_0.5": {
+              "threshold": 0.5,
+              "edit_recall": 0.3628
+            },
+            "fpr_0.01": {
+              "threshold": 0.5,
+              "edit_recall": 0.3628
+            },
+            "fpr_0.001": {
+              "threshold": 0.90655,
+              "edit_recall": 0.17682
+            }
+          }
+        },
+        "spearman_vs_soft_ngrams": 0.89559,
+        "mean_p_ai": {
+          "human_written": 0.0049,
+          "ai_edited": 0.3668,
+          "ai_generated": 0.9834
+        }
+      }
+    }
+  }
+}

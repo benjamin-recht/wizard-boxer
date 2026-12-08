@@ -1,0 +1,508 @@
+{
+  "n_frontier_mirrors": 223,
+  "n_paired_human": 100,
+  "n_golden_human": 20000,
+  "models": {
+    "v2_r1_bow": {
+      "model_type": "bow",
+      "n_docs": 223,
+      "roc_auc": 0.99672,
+      "by_threshold": {
+        "thr_0.5": {
+          "threshold": 0.5,
+          "recall": 0.92825
+        },
+        "fpr_0.01": {
+          "threshold": 0.5,
+          "recall": 0.92825
+        },
+        "fpr_0.001": {
+          "threshold": 0.725,
+          "recall": 0.89238
+        }
+      },
+      "by_model": {
+        "anthropic/claude-sonnet-5-5": {
+          "n": 100,
+          "thr_0.5": 0.89,
+          "fpr_0.01": 0.89,
+          "fpr_0.001": 0.85,
+          "roc_auc_vs_golden": 0.99323,
+          "roc_auc_vs_paired": 0.9927,
+          "mean_p_ai": 0.8749,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 0.833
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 0.818
+            },
+            "qa": {
+              "n": 11,
+              "recall": 0.909
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 11,
+              "recall": 0.727
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 0.727
+            }
+          }
+        },
+        "google/gemini-3.5-flash": {
+          "n": 24,
+          "thr_0.5": 1.0,
+          "fpr_0.01": 1.0,
+          "fpr_0.001": 0.95833,
+          "roc_auc_vs_golden": 0.99977,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9658,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 1,
+              "recall": 1.0
+            }
+          }
+        },
+        "openai/gpt-5.5": {
+          "n": 99,
+          "thr_0.5": 0.94949,
+          "fpr_0.01": 0.94949,
+          "fpr_0.001": 0.91919,
+          "roc_auc_vs_golden": 0.9995,
+          "roc_auc_vs_paired": 0.9997,
+          "mean_p_ai": 0.9363,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 0.818
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 0.818
+            },
+            "scientific": {
+              "n": 10,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 0.909
+            }
+          }
+        }
+      },
+      "golden_fpr": {
+        "thr_0.5": 0.0032,
+        "fpr_0.01": 0.0032,
+        "fpr_0.001": 0.0012
+      },
+      "paired_human_fpr": {
+        "thr_0.5": 0.0,
+        "fpr_0.01": 0.0,
+        "fpr_0.001": 0.0
+      }
+    },
+    "v2_r1_ft": {
+      "model_type": "neural-finetune",
+      "n_docs": 223,
+      "roc_auc": 0.99984,
+      "by_threshold": {
+        "thr_0.5": {
+          "threshold": 0.5,
+          "recall": 0.99103
+        },
+        "fpr_0.01": {
+          "threshold": 0.5,
+          "recall": 0.99103
+        },
+        "fpr_0.001": {
+          "threshold": 0.5,
+          "recall": 0.99103
+        }
+      },
+      "by_model": {
+        "anthropic/claude-sonnet-5-5": {
+          "n": 100,
+          "thr_0.5": 0.98,
+          "fpr_0.01": 0.98,
+          "fpr_0.001": 0.98,
+          "roc_auc_vs_golden": 0.99966,
+          "roc_auc_vs_paired": 0.9997,
+          "mean_p_ai": 0.9773,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 11,
+              "recall": 0.909
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 0.909
+            }
+          }
+        },
+        "google/gemini-3.5-flash": {
+          "n": 24,
+          "thr_0.5": 1.0,
+          "fpr_0.01": 1.0,
+          "fpr_0.001": 1.0,
+          "roc_auc_vs_golden": 0.99999,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9994,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 1,
+              "recall": 1.0
+            }
+          }
+        },
+        "openai/gpt-5.5": {
+          "n": 99,
+          "thr_0.5": 1.0,
+          "fpr_0.01": 1.0,
+          "fpr_0.001": 1.0,
+          "roc_auc_vs_golden": 0.99998,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9959,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 10,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 1.0
+            }
+          }
+        }
+      },
+      "golden_fpr": {
+        "thr_0.5": 0.00085,
+        "fpr_0.01": 0.00085,
+        "fpr_0.001": 0.00085
+      },
+      "paired_human_fpr": {
+        "thr_0.5": 0.0,
+        "fpr_0.01": 0.0,
+        "fpr_0.001": 0.0
+      }
+    },
+    "mean_ensemble_diagnostic": {
+      "members": [
+        "v2_r1_bow",
+        "v2_r1_ft"
+      ],
+      "n_docs": 223,
+      "roc_auc": 0.99983,
+      "by_threshold": {
+        "thr_0.5": {
+          "threshold": 0.5,
+          "recall": 0.98655
+        }
+      },
+      "by_model": {
+        "anthropic/claude-sonnet-5-5": {
+          "n": 100,
+          "thr_0.5": 0.97,
+          "roc_auc_vs_golden": 0.99968,
+          "roc_auc_vs_paired": 0.9998,
+          "mean_p_ai": 0.9261,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 0.917
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 11,
+              "recall": 0.909
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 0.909
+            }
+          }
+        },
+        "google/gemini-3.5-flash": {
+          "n": 24,
+          "thr_0.5": 1.0,
+          "roc_auc_vs_golden": 0.99996,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9826,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 3,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 4,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 2,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 1,
+              "recall": 1.0
+            }
+          }
+        },
+        "openai/gpt-5.5": {
+          "n": 99,
+          "thr_0.5": 1.0,
+          "roc_auc_vs_golden": 0.99995,
+          "roc_auc_vs_paired": 1.0,
+          "mean_p_ai": 0.9661,
+          "by_domain_thr_0.5": {
+            "books": {
+              "n": 12,
+              "recall": 1.0
+            },
+            "creative": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "esl": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "news": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "qa": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "reviews": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "scientific": {
+              "n": 10,
+              "recall": 1.0
+            },
+            "student": {
+              "n": 11,
+              "recall": 1.0
+            },
+            "wikipedia": {
+              "n": 11,
+              "recall": 1.0
+            }
+          }
+        }
+      },
+      "golden_fpr": {
+        "thr_0.5": 0.00045
+      },
+      "paired_human_fpr": {
+        "thr_0.5": 0.0
+      }
+    }
+  }
+}
