@@ -17,7 +17,7 @@ This version used
 At its default operating point, where items are classified at the 50% probability threshold, the model achieves a `0.065%` FPR with `99.63%` F1 on Pangram's public editlens_iclr benchmark and `97%–100%` recall on unseen 2026 closed-weight models. If you want a lower false positive rate, you can set `--operating-point fpr_0.0001`. This yields a classifier matching Pangram 4.1's advertised FPR, but now with worse recall (`96.0%` F1 on  editlens_iclr and `92%–98%` recall on 2026 closed-weight models).
 
 Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). 
-This yields a 40 MB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At its strict operating point (--operating-point fpr_0.0001), the Bag-of-Words model gets a `0.022%` False Positive Rate (`23 / 105,322`, ~1 in `4,580`) on the holdout set, `88.0%` F1 on Pangram's public editlens_iclr benchmark, and `71%–83%` recall on unseen 2026 frontier models. At the 50% threshold, its FPR is `0.337%`, editlens_iclr F1 is `94.9%`, and 2026 frontier recall is `86%–96%` 
+This yields a 40 MB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At its strict operating point (--operating-point fpr_0.0001), the Bag-of-Words model gets a `0.022%` False Positive Rate (`23 / 105,322`, ~1 in `4,580`) on the holdout set, `88.0%` F1 on Pangram's public editlens_iclr benchmark, and `71%–83%` recall on unseen 2026 frontier models. At the 50% threshold, its FPR is `0.337%`, editlens_iclr F1 is `94.9%`, and 2026 frontier recall is `86%–96%`. 
 
 ---
 
