@@ -12,12 +12,18 @@
 # ///
 """Standalone Wizard Boxer AI text detector CLI.
 
-Self-contained single-file script with bundled trained weights in `./model/`:
-  - Default (`--model neural`): Fine-tuned ModernBERT-base (supports both
-    40 MB fp16 delta and full fp16 safetensors checkpoints).
-  - Optional (`--model bow`): Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
-    Regression (fast offline CPU inference, zero PyTorch required with pip).
-  - Optional (`--model both`): Run both models and print their 50/50 average.
+Single-file detector that auto-downloads and caches trained weights from
+GitHub Releases on first run (verified by SHA-256, stored in
+`~/.cache/wizard-boxer/`):
+  - Default (`--version v2`, `v0.2.0`):
+      * `--model neural` (default): Full 22-layer fine-tuned ModernBERT-base
+        (284 MiB fp16; loads via AutoConfig without downloading base weights).
+      * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
+        Regression (40 MB; fast CPU inference, zero PyTorch required with pip).
+      * `--model both`: Run both models and print their 50/50 average.
+  - Tutorial comparison (`--version v1`, `v0.1.0`):
+      * Auto-caches the original `$16.53` v0.1.0 prototype weights from the
+        `v0.1.0` GitHub Release for side-by-side comparison.
 
 Long documents (>380 words) are automatically scored with overlapping 300-word
 windows (never truncated at 512 tokens) using the `k2` paper rule by default.
@@ -26,19 +32,77 @@ Quickstart (zero manual setup with uv):
   uv run predict.py --file essay.txt
   uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
   uv run predict.py --model bow --file essay.txt
+  uv run predict.py --version v1 --file essay.txt
   pbpaste | uv run predict.py
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unicodedata
+import urllib.request
+import zipfile
 from pathlib import Path
 
 MODEL_DIR = Path(__file__).resolve().parent / "model"
+DEFAULT_CACHE_DIR = Path(os.environ.get("WIZARD_BOXER_CACHE", Path.home() / ".cache" / "wizard-boxer"))
+
+RELEASE_BASE = "https://github.com/benjamin-recht/wizard-boxer/releases/download"
+
+# Verified release artifacts for each model version.
+VERSION_SPECS: dict[str, dict] = {
+    "v2": {
+        "tag": "v0.2.0",
+        "full_neural_checkpoint": True,
+        "neural": {
+            "weights": (
+                "v2_r2_ft.safetensors",
+                f"{RELEASE_BASE}/v0.2.0/v2_r2_ft.safetensors",
+                "a484f5aa9edda43c17921c9fd5df3982d89bde11a5f44f0b241ad15cd4b951aa",
+            ),
+            "meta": (
+                "v2_r2_ft_meta.json",
+                f"{RELEASE_BASE}/v0.2.0/v2_r2_ft_meta.json",
+                "e29b9a0ed005e7ff799cae24b66d4d47c2dba3347f95a5fd6ab0104ccc2aaf15",
+            ),
+        },
+        "bow": {
+            "weights": (
+                "v2_r2_bow.joblib",
+                f"{RELEASE_BASE}/v0.2.0/v2_r2_bow.joblib",
+                "6b005d008d539a3ca51c4c8db652148a0dad1bee3a52bfb5b12721a81172e74a",
+            ),
+            "meta": (
+                "v2_r2_bow_meta.json",
+                f"{RELEASE_BASE}/v0.2.0/v2_r2_bow_meta.json",
+                "d901247acacfecf27dc9f9da70bbcb19b2c73a5ded23e7373f189b0ce9c7a353",
+            ),
+        },
+    },
+    "v1": {
+        "tag": "v0.1.0",
+        "full_neural_checkpoint": False,
+        "zip_bundle": (
+            "wizard-boxer-standalone.zip",
+            f"{RELEASE_BASE}/v0.1.0/wizard-boxer-standalone.zip",
+            "fb40b6c9f1e9ff355d6a200c384211b26a70d3e7ab925411e125fc0a24701a2a",
+        ),
+        "neural": {
+            "weights": ("r1_ft_delta.safetensors", None, "cc787dccc4feec4330a68452d61c8b6a8cd15f0f2acf7553ee5c1574cb8ee2cc"),
+            "meta": ("r1_ft_meta.json", None, "aa3b3729bdc3067703e4b314bdec36104dbd85df8896c5b85a0b56a827cad79d"),
+        },
+        "bow": {
+            "weights": ("r1_bow.joblib", None, "041b594a3db37f36f9bb3d8479cfa36976fa8a6e6e008bdeb2b64c444712792c"),
+            "meta": ("r1_bow_meta.json", None, "dc970b1554b5eef037797654d3c8543dbdee720c919674bc6b296ea868c3e143"),
+        },
+    },
+}
 
 _ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 _ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
@@ -86,20 +150,114 @@ def make_windows(
     return windows
 
 
-def _find_asset(candidates: tuple[str, ...]) -> Path:
-    for name in candidates:
-        p = MODEL_DIR / name
-        if p.exists():
-            return p
-    raise SystemExit(f"Could not find any of {candidates} in {MODEL_DIR}")
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
-def score_bow(texts: list[str]) -> tuple[list[float], dict]:
-    """Score windows with the bundled compressed TF-IDF + L2 Logistic Regression pipeline."""
+def _download_verified(url: str, dest: Path, expected_sha256: str) -> Path:
+    """Download a release file atomically into dest and verify its SHA-256."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": "wizard-boxer-cli"})
+    print(f"Downloading {dest.name} from GitHub Releases...", file=sys.stderr)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=f".{dest.name}.", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        with urllib.request.urlopen(req) as resp, tmp_path.open("wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            last_pct = -1
+            while True:
+                buf = resp.read(1 << 20)
+                if not buf:
+                    break
+                out.write(buf)
+                done += len(buf)
+                if total > 0:
+                    pct = int(done * 100 / total)
+                    if pct >= last_pct + 10 or pct == 100:
+                        print(
+                            f"\r  {dest.name}: {done / (1 << 20):.1f} / {total / (1 << 20):.1f} MiB ({pct}%)",
+                            end="",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        last_pct = pct
+            if total > 0:
+                print(file=sys.stderr)
+        got = _sha256(tmp_path)
+        if got != expected_sha256:
+            raise RuntimeError(f"SHA-256 mismatch for {dest.name}: expected {expected_sha256}, got {got}")
+        tmp_path.replace(dest)
+        return dest
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _ensure_zip_bundle(spec: dict, cache_dir: Path) -> None:
+    """Download and extract a legacy zipped release bundle (v0.1.0) into cache_dir."""
+    zip_name, zip_url, zip_sha = spec["zip_bundle"]
+    wanted = {
+        fname: sha
+        for mkey in ("neural", "bow")
+        for fname, _, sha in spec[mkey].values()
+    }
+    if all((cache_dir / f).exists() for f in wanted):
+        return
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = _download_verified(zip_url, cache_dir / zip_name, zip_sha)
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            for member in zf.namelist():
+                base = Path(member).name
+                if base not in wanted or member.endswith("/"):
+                    continue
+                target = cache_dir / base
+                with zf.open(member) as src, tempfile.NamedTemporaryFile(dir=cache_dir, delete=False) as tmp:
+                    shutil.copyfileobj(src, tmp)
+                    tmp_path = Path(tmp.name)
+                try:
+                    got = _sha256(tmp_path)
+                    if got != wanted[base]:
+                        raise RuntimeError(f"SHA-256 mismatch for extracted {base}: expected {wanted[base]}, got {got}")
+                    tmp_path.replace(target)
+                except Exception:
+                    tmp_path.unlink(missing_ok=True)
+                    raise
+    finally:
+        zip_path.unlink(missing_ok=True)
+
+
+def resolve_asset(version: str, model_kind: str, asset_kind: str, cache_root: Path) -> Path:
+    """Locate a model file locally or in cache, downloading from GitHub Releases if needed."""
+    spec = VERSION_SPECS[version]
+    fname, url, sha = spec[model_kind][asset_kind]
+    ver_cache = cache_root / spec["tag"]
+
+    for candidate in (MODEL_DIR / fname, ver_cache / fname):
+        if candidate.exists():
+            return candidate
+
+    if "zip_bundle" in spec:
+        _ensure_zip_bundle(spec, ver_cache)
+        target = ver_cache / fname
+        if not target.exists():
+            raise SystemExit(f"Release archive did not contain expected file: {fname}")
+        return target
+
+    return _download_verified(url, ver_cache / fname, sha)
+
+
+def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[float], dict]:
+    """Score windows with the TF-IDF + L2 Logistic Regression pipeline."""
     import joblib
 
-    meta_p = _find_asset(("v2_r2_bow_meta.json", "v2_r1_bow_meta.json", "r1_bow_meta.json"))
-    model_p = _find_asset(("v2_r2_bow.joblib", "v2_r1_bow.joblib", "r1_bow.joblib"))
+    meta_p = resolve_asset(version, "bow", "meta", cache_root)
+    model_p = resolve_asset(version, "bow", "weights", cache_root)
     meta = json.loads(meta_p.read_text(encoding="utf-8"))
     mask = bool(meta.get("mask_digits", False))
     norm_texts = [normalize_text(t, mask_digits=mask) for t in texts]
@@ -108,18 +266,19 @@ def score_bow(texts: list[str]) -> tuple[list[float], dict]:
     return probs, meta
 
 
-def score_neural(texts: list[str], device_arg: str = "auto") -> tuple[list[float], dict]:
-    """Score windows with ModernBERT-base + bundled safetensors weights."""
+def score_neural(texts: list[str], version: str, cache_root: Path, device_arg: str = "auto") -> tuple[list[float], dict]:
+    """Score windows with ModernBERT-base + cached safetensors weights."""
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     import torch
     import torch.nn as nn
     from safetensors.torch import load_file
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
     from transformers.utils import logging as hf_logging
 
     hf_logging.set_verbosity_error()
-    meta_p = _find_asset(("v2_r2_ft_meta.json", "v2_r1_ft_meta.json", "r1_ft_meta.json"))
-    weights_p = _find_asset(("v2_r2_ft.safetensors", "v2_r1_ft.safetensors", "r1_ft_delta.safetensors"))
+    spec = VERSION_SPECS[version]
+    meta_p = resolve_asset(version, "neural", "meta", cache_root)
+    weights_p = resolve_asset(version, "neural", "weights", cache_root)
     meta = json.loads(meta_p.read_text(encoding="utf-8"))
     backbone = meta["backbone"]
     max_len = int(meta.get("max_length", 512))
@@ -139,10 +298,18 @@ def score_neural(texts: list[str], device_arg: str = "auto") -> tuple[list[float
     else:
         device = torch.device("cpu")
 
+    full_ckpt = bool(spec["full_neural_checkpoint"])
+
     class BinaryTextDetector(nn.Module):
         def __init__(self) -> None:
             super().__init__()
-            self.encoder = AutoModel.from_pretrained(backbone)
+            if full_ckpt:
+                # Full checkpoint includes all backbone weights; skip downloading base weights from HF.
+                cfg = AutoConfig.from_pretrained(backbone)
+                self.encoder = AutoModel.from_config(cfg)
+            else:
+                # Legacy v0.1.0 delta checkpoint overlays only the last 4 layers onto base weights.
+                self.encoder = AutoModel.from_pretrained(backbone)
             self.dropout = nn.Dropout(0.1)
             self.head = nn.Linear(self.encoder.config.hidden_size, 1)
 
@@ -155,9 +322,9 @@ def score_neural(texts: list[str], device_arg: str = "auto") -> tuple[list[float
     tokenizer = AutoTokenizer.from_pretrained(backbone)
     model = BinaryTextDetector()
     sd = {k: v.float() for k, v in load_file(str(weights_p)).items()}
-    _, unexpected = model.load_state_dict(sd, strict=False)
-    if unexpected:
-        raise RuntimeError(f"Unexpected tensors in checkpoint: {unexpected}")
+    missing, unexpected = model.load_state_dict(sd, strict=full_ckpt)
+    if unexpected or (full_ckpt and missing):
+        raise RuntimeError(f"Checkpoint key mismatch: missing={missing}, unexpected={unexpected}")
     model = model.to(device).eval()
 
     use_amp = device.type in ("cuda", "mps")
@@ -223,6 +390,7 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
+    ap.add_argument("--version", choices=["v2", "v1"], default="v2", help="Model release version: v2 (default, v0.2.0) or v1 (legacy v0.1.0)")
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
@@ -234,6 +402,7 @@ def main() -> None:
     ap.add_argument("--paper-rule", choices=["k2", "max", "mean"], default="k2",
                     help="Multi-window aggregation: k2 (2nd-highest window, default), max, or mean")
     ap.add_argument("--show-windows", action="store_true", help="Print per-window probabilities")
+    ap.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR, help="Directory for cached release weights")
     ap.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     args = ap.parse_args()
@@ -253,7 +422,7 @@ def main() -> None:
     preds: dict[str, dict] = {}
     win_scores: dict[str, list[float]] = {}
     if args.model in ("neural", "both"):
-        scores, meta = score_neural(win_texts, device_arg=args.device)
+        scores, meta = score_neural(win_texts, version=args.version, cache_root=args.cache_dir, device_arg=args.device)
         win_scores["neural"] = scores
         thr = resolve_threshold(meta, args.operating_point, args.threshold)
         preds["neural"] = aggregate_windows(scores, thr, args.paper_rule)
@@ -263,7 +432,7 @@ def main() -> None:
             ]
 
     if args.model in ("bow", "both"):
-        scores, meta = score_bow(win_texts)
+        scores, meta = score_bow(win_texts, version=args.version, cache_root=args.cache_dir)
         win_scores["bow"] = scores
         thr = resolve_threshold(meta, args.operating_point, args.threshold)
         preds["bow"] = aggregate_windows(scores, thr, args.paper_rule)
@@ -278,11 +447,18 @@ def main() -> None:
         preds["ensemble"] = aggregate_windows(ens_scores, ens_thr, args.paper_rule)
 
     if args.json:
-        print(json.dumps({"n_words": n_words, "n_windows": len(win_tuples), "paper_rule": args.paper_rule, "predictions": preds}, indent=2))
+        print(json.dumps({
+            "version": args.version,
+            "release": VERSION_SPECS[args.version]["tag"],
+            "n_words": n_words,
+            "n_windows": len(win_tuples),
+            "paper_rule": args.paper_rule,
+            "predictions": preds,
+        }, indent=2))
         return
 
     win_note = f" ({len(win_tuples)} windows, rule={args.paper_rule})" if len(win_tuples) > 1 else ""
-    print(f"Words: {n_words}{win_note}")
+    print(f"Model: {args.version} ({VERSION_SPECS[args.version]['tag']}) | Words: {n_words}{win_note}")
     if n_words < 50:
         print("Warning: trained on passages of 50+ words; short snippets have higher variance.")
     for name, r in preds.items():
