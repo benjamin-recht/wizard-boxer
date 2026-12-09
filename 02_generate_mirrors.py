@@ -1,10 +1,9 @@
 """Step 2: Generate non-leaky AI "synthetic mirrors" via Together AI.
 
-Why this step matters (Pangram paper Sec 4.2):
-  If you pair random human texts with random AI prompts, a classifier cheats by
-  learning *topics* ("essays about Napoleon are AI") instead of *writing style*.
-  Instead, for each human document we generate an AI twin matched on topic,
-  domain, and length WITHOUT leaking verbatim human phrasing into the mirror:
+This generates the AI writing for the classifier (See Pangram paper Sec 4.2). 
+The data set is strictly balanced. For each human document we generate an AI twin 
+matched on topic, domain, and length. To prevent leaking verbatim human phrasing 
+into the mirror we either:
     - Metadata-direct domains (news, qa, creative, scientific, student):
       prompt the LLM directly from the dataset's title/question/prompt.
     - Text-only domains (reviews, wikipedia, books, esl):
