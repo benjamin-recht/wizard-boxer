@@ -14,7 +14,7 @@ provenance (PRE_CHATGPT_CUTOFF = "2022-11-01").
 In-domain sources (12 domains, 721,917 docs):
   1. scientific (cap 100k; 99,976 docs, avg 143.6w)
      Source: `open-index/open-arxiv` (monthly Parquet shards, 2000-01 to 2022-10).
-     Stratified 50% 2000-2017 and 50% 2018-Oct 2022; per-year subject caps limit
+     50% from 2000-2017 and 50% from 2018-Oct 2022; per-year subject caps limit
      physics subfields to 25% (2018-2022) or 40% (2000-2017) and any other
      primary subject (cs, stat, econ, q-bio, math, etc.) to 30%.
   2. academic_body (cap 80k; 80,000 docs, avg 498.9w)

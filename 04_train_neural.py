@@ -274,7 +274,7 @@ def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr, weight_decay=0.01)
     loss_fn = nn.BCEWithLogitsLoss()
 
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(1337)
     n = len(train_texts)
     steps_per_epoch = math.ceil(n / args.batch_size)
     total_steps = steps_per_epoch * args.epochs
