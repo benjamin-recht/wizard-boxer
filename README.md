@@ -14,18 +14,18 @@ This version (`v0.3.0`) used
 2. ~37 dollars (`$36.55` from scratch) of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
 3. A standard neural-network classifier fine-tuned from the ModernBERT-base model.
 
-At its default operating point (`--operating-point fpr_0.001`), the neural model achieves a `0.060%` FPR (`63 / 105,322`) with `98.52%` F1 on Pangram's public `editlens_iclr` benchmark (`99.18%` at the 50% threshold) and `95%–98%` recall on unseen 2026 closed-weight models (`96%–99%` at `@ 50%`). If you want an ultra-low false positive rate, you can set `--operating-point fpr_0.0001`. This yields a `0.0047%` FPR (`5 / 105,322`, ~1 in 21,000 — lower than Pangram 4.1's advertised `0.009%` FPR), with `94.7%` F1 on `editlens_iclr` (`0.000%` human FPR) and `78%–92%` recall on 2026 closed-weight models.
+At the 50% probability threshold (`--operating-point thr_0.5`), the neural model achieves a `0.174%` Holdout FPR (`183 / 105,322`) with `99.18%` F1 on Pangram's public `editlens_iclr` benchmark and `96%–99%` recall on unseen 2026 closed-weight models. At its default operating point (`--operating-point fpr_0.001`), it achieves a `0.060%` FPR (`63 / 105,322`), `98.52%` F1 on `editlens_iclr`, and `95%–98%` recall on 2026 closed-weight models. If you want an ultra-low false positive rate, you can set `--operating-point fpr_0.0001` (strict). This yields a `0.0047%` FPR (`5 / 105,322`, ~1 in 21,000 — lower than Pangram 4.1's advertised `0.009%` FPR), with `94.71%` F1 on `editlens_iclr` (`0.000%` human FPR) and `78%–92%` recall on 2026 closed-weight models.
 
-Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). This yields a 39 MiB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At its strict operating point (`--operating-point fpr_0.0001`), the Bag-of-Words model gets a `0.019%` False Positive Rate (`20 / 105,322`, ~1 in `5,266`) on the holdout set, `87.6%` F1 on Pangram's public `editlens_iclr` benchmark, and `69%–79%` recall on unseen 2026 frontier models. At the 50% threshold, its FPR is `0.329%`, `editlens_iclr` F1 is `96.6%`, and 2026 frontier recall is `89%–100%`.
+Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). This yields a 39 MiB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At the 50% threshold (`--operating-point thr_0.5`), its Holdout FPR is `0.329%` (`346 / 105,322`), `editlens_iclr` F1 is `96.61%`, and 2026 frontier recall is `89%–100%`. At its strict operating point (`--operating-point fpr_0.0001`), the Bag-of-Words model gets a `0.019%` Holdout FPR (`20 / 105,322`, ~1 in `5,266`), `87.57%` F1 on `editlens_iclr`, and `69%–79%` recall on unseen 2026 frontier models.
 
-| Model | Holdout FPR | `editlens_iclr` F1 (binary) | Frontier Recall | 
-| :--- | :---: | :---: | :---: | 
+| Model | Holdout FPR | `editlens_iclr` F1 (binary) | Frontier Recall |
+| :--- | :---: | :---: | :---: |
 | **Pangram 4.1 (advertised)\*** | `0.009%` | — | `99.6%`\* |
-| **Neural (`@ 50%`)** | `0.174%` | `99.18%` | `96%–99%` | 
-| **Neural (default `fpr_0.001`)** | `0.060%` | `98.52%` | `95%–98%` | 
-| **Neural (strict `fpr_0.0001`)** | `0.0047%` | `94.71%` | `78%–92%` | 
+| **Neural (`@ 50%`)** | `0.174%` | `99.18%` | `96%–99%` |
+| **Neural (default `fpr_0.001`)** | `0.060%` | `98.52%` | `95%–98%` |
+| **Neural (strict `fpr_0.0001`)** | `0.0047%` | `94.71%` | `78%–92%` |
 | **BoW (`@ 50%`)** | `0.329%` | `96.61%` | `89%–100%` |
-| **BoW (strict `fpr_0.0001`)** | `0.019%` | `87.57%` | `69%–79%` | 
+| **BoW (strict `fpr_0.0001`)** | `0.019%` | `87.57%` | `69%–79%` |
 
 *\*Pangram 4.1 numbers are their figures and were not evaluated on our holdout or 2026 probe. They charge too much money for that.*
 
