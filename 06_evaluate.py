@@ -1,6 +1,6 @@
-"""Step 3c / Step 6: Unified Evaluation Suite for BoW and Neural AI Detectors.
+"""Step 3c / Step 6: Evaluation Suite for AI Detectors.
 
-What honest AI-detector evaluation requires (Pangram paper Sec 5):
+AI-detector evaluation requires (Pangram paper Sec 5):
   1. Golden-holdout FPR - measured on human documents that were NEVER trained on
      and NEVER mined.
   2. Per-domain FPR & ESL fairness - verify the detector does not penalize
@@ -9,7 +9,7 @@ What honest AI-detector evaluation requires (Pangram paper Sec 5):
        - In-roster held-out AI mirrors
        - Unseen-generator AI mirrors (models NEVER seen during training, e.g. Kimi-K3.1-Pro)
   4. Out-of-distribution (OOD) FPR on untouched Enron emails (`ood.jsonl`).
-  5. Optional zero-shot benchmark against Pangram's public `pangram/editlens_iclr`.
+  5. Zero-shot benchmark against Pangram's public `pangram/editlens_iclr`.
 
 Usage:
   .venv/bin/python 06_evaluate.py \
