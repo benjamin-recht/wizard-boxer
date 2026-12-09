@@ -1,18 +1,99 @@
-"""Step 1 (v2): Build a broad, strictly pre-ChatGPT (< 2022-11-01) human pool.
+"""Step 1: Build a verified pre-ChatGPT (< 2022-11-01) human text pool and splits.
 
-Fixes narrow-scoping issues diagnosed in v0.1.0:
-  1. `scientific`: stratified across 2000-2017 (50%) AND 2018-Oct 2022 (50%)
-     and balanced across arXiv subjects (cs, stat, econ, q-bio, math, physics),
-     replacing the 1991-2002 physics-only stream.
-  2. `academic_body` (NEW): pre-Nov-2022 full-paper body prose windows from
-     `common-pile/peS2o_filtered` (Economics, CS, Social Sciences, Bio/Med,
-     Physics, Math), split strictly by paper_id.
-  3. `web_prose` (NEW): strictly pre-Nov-2022 English web prose from FineWeb
-     (`CC-MAIN-2020-45`, `CC-MAIN-2021-43`, `CC-MAIN-2022-40`).
-  4. `tech_qa` (NEW): pre-Nov-2022 StackExchange prose Q&A.
-  5. `wikipedia`: multi-paragraph articles (200-550w across sections) instead
-     of 90-word lead stubs.
-  6. `books`: split strictly by `book_id` (zero train/golden book leakage).
+This script streams 12 in-domain English sources plus 1 out-of-distribution
+(OOD) domain from Hugging Face, applies neutral formatting hygiene and exact
+deduplication, and partitions the corpus into disjoint splits for training,
+calibration, hard-negative mining, and holdout evaluation.
+
+Current Pool (v2, seed=42, 736,917 total docs in results/pool_v2_manifest.json)
+------------------------------------------------------------------------------
+Every document satisfies 50 <= n_words <= 1500, passes normalized-text exact
+deduplication (16-hex SHA-256 prefix), and has strictly verified pre-Nov-2022
+provenance (PRE_CHATGPT_CUTOFF = "2022-11-01").
+
+In-domain sources (12 domains, 721,917 docs):
+  1. scientific (cap 100k; 99,976 docs, avg 143.6w)
+     Source: `open-index/open-arxiv` (monthly Parquet shards, 2000-01 to 2022-10).
+     Stratified 50% 2000-2017 and 50% 2018-Oct 2022; per-year subject caps limit
+     physics subfields to 25% (2018-2022) or 40% (2000-2017) and any other
+     primary subject (cs, stat, econ, q-bio, math, etc.) to 30%.
+  2. academic_body (cap 80k; 80,000 docs, avg 498.9w)
+     Source: `common-pile/peS2o_filtered` (2000 <= year <= 2022, created < cutoff).
+     Strips title, abstract, and References/Bibliography tail; chunks paper bodies
+     into 280-460w windows (150-700w kept, max 4/paper, filtered by `is_clean_prose`),
+     capped at 12% per primary field (prioritizing Economics, CS, Math, Social
+     Sciences, Physics). Grouped by `paper_id` so splits are paper-disjoint.
+  3. web_prose (cap 80k; 79,837 docs, avg 434.1w)
+     Source: `HuggingFaceFW/fineweb` (`CC-MAIN-2022-40`, `CC-MAIN-2021-43`,
+     `CC-MAIN-2020-45`, evenly split). English only (language_score >= 0.90),
+     date < cutoff, 100-1200w, filtered by `is_clean_prose`.
+  4. wikipedia (cap 80k; 80,000 docs, avg 193.7w)
+     Source: `rumbleFTW/wikipedia-20220301-en-raw` (March 1, 2022 snapshot).
+     Collects multi-paragraph article prose up to ~320w (minimum 150w), skipping
+     section headings and stopping before References/See Also/External Links.
+  5. tech_qa (cap 60k; 60,000 docs, avg 421.4w)
+     Source: `common-pile/stackexchange_filtered` (created < cutoff, non-meta
+     sites). Drops code-heavy posts (`>=2` fenced blocks or `>12` indented lines),
+     keeps 80-1000w prose filtered by `is_clean_prose`.
+  6. news (cap 60k; 60,000 docs, avg 392.2w)
+     Source: `vblagoje/cc_news` (2017-2019 CommonCrawl news; year < 2022 guard).
+  7. reviews (cap 60k; 60,000 docs, avg 161.1w)
+     Source: `Yelp/yelp_review_full` (2015 Yelp dataset, 1-5 star ratings).
+  8. qa (cap 60k; 60,000 docs, avg 214.3w)
+     Source: `Pavithree/eli5` (2011-2019 Reddit ELI5; highest-scored answer kept).
+  9. creative (cap 60k; 60,000 docs, avg 507.7w)
+     Source: `euclaise/writingprompts` (2011-2018 Reddit WritingPrompts; Penn
+     Treebank pre-tokenization artifacts repaired via `detokenize_ptb`).
+ 10. books (cap 60k; 60,000 docs, avg 493.8w)
+     Source: `manu/project_gutenberg` (pre-1928 public-domain English books).
+     Strips Gutenberg headers/footers and underscore italics; chunks into varied
+     260-580w windows (up to 25 chunks/book, skipping first 2). Grouped by
+     `book_id` so splits are book-disjoint.
+ 11. student (cap 20k; 18,195 docs, avg 411.2w)
+     Source: `nlpatunt/D_persuade_2` (2021 PERSUADE 2.0 student essays).
+ 12. esl (cap 5k; 3,909 docs, avg 430.7w)
+     Source: `tcapelle/feedback-prize-english-language-learning-fluency` (2022
+     Kaggle ELL fluency essays; used to audit non-native false positive rates).
+
+Out-of-distribution (OOD) source (1 domain, 15,000 docs):
+ 13. email (cap 15k; 15,000 docs, avg 261.1w)
+     Source: `snoop2head/enron_aeslc_emails` (2000-2002 Enron corpus; email
+     headers stripped and hard-wrapped lines unwrapped). Held out entirely in
+     `ood.jsonl` and never used for training, dev calibration, or mining.
+
+Splits & Outputs (`data/splits_v2/`):
+  Each in-domain source is partitioned via group-aware shuffling (`group_id`
+  for `academic_body` and `books`, document `id` otherwise) into 4 disjoint sets:
+    - golden.jsonl : 15% per domain (capped at 12,000) -> 105,322 docs (untouched holdout)
+    - dev.jsonl    :  3% per domain (capped at  2,000) ->  19,477 docs (tuning & calibration)
+    - train.jsonl  : 20% per domain (capped at 15,000) -> 136,437 docs (Round 0 training pool)
+    - mining.jsonl : remaining docs                    -> 460,681 docs (hard-negative mining)
+    - ood.jsonl    : all Enron emails                  ->  15,000 docs (OOD human holdout)
+  Also writes `results/pool_v2_manifest.json` and `results/pool_v2_samples.json`.
+
+Changelog (v1 -> v2)
+--------------------
+v1 (`v0.1.0`, 737,104 total docs across 9 in-domain sources + Enron OOD) had
+several narrow-scoping issues exposed by testing on modern academic papers and
+external holdout libraries. v2 keeps the same total scale (~737k docs) while
+fixing every diagnosed gap:
+  1. Added 3 new domains (`academic_body`, `web_prose`, `tech_qa`) and rebalanced
+     per-domain caps from a flat 100k across 7 large domains to 100k/80k/60k
+     across 10 large domains (lowering per-domain `golden` cap from 15k to 12k
+     and `dev` cap from 2.5k to 2k to keep overall split sizes comparable).
+  2. Fixed `scientific` (`open-arxiv`): v1 streamed chronologically from 1991,
+     accidentally collecting 100% 1991-2002 theoretical physics (45% raw LaTeX,
+     zero cs/stat/econ, avg 116.4w). v2 stratifies 50/50 across 2000-2017 and
+     2018-Oct 2022 with per-subject caps (avg 143.6w).
+  3. Fixed `wikipedia`: v1 kept short ~100w lead stubs (avg 102.6w) that caused
+     roughly half of v1's golden false positives. v2 requires >=150w across
+     multiple paragraphs (avg 193.7w) and cuts trailing reference sections.
+  4. Added group-aware splitting (`split_domain` by `group_id`) for `books` and
+     `academic_body`, eliminating chunk-level book leakage present in v1 `books`,
+     and randomized `books` chunk lengths (260-580w) instead of a fixed target.
+  5. Added `is_clean_prose()` filtering to reject tables, navigation boilerplate,
+     code blocks, and heavy symbol/numeric debris in web, StackExchange, and
+     academic body prose.
 
 Usage:
   # Fast smoke test (200 docs/domain, ~30s):
