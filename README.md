@@ -168,18 +168,18 @@ For editing locally and running on a remote GPU machine, set `REMOTE_HOST` and `
 
 ## Optional HC3 experiment with frozen embeddings
 
-Does [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) add anything to the two v1 detector scores? The script uses the v1 release cache and the original v1 text normalization to reproduce the split. On [HC3](https://huggingface.co/datasets/Hello-SimpleAI/HC3), we fit logistic regression to the log odds from the two detectors, the 768 embedding coordinates, and both together. The classifiers learn from labeled HC3 answers. Each question's human and ChatGPT answers stay together.
+Does [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) add anything to Wizard Boxer v2? On [HC3](https://huggingface.co/datasets/Hello-SimpleAI/HC3), we fit logistic regression to the two v2 log odds, the 768 frozen embedding coordinates, or both. Adding the embeddings raised ChatGPT recall from 72.77% to 95.17% on 4,054 held-out pairs. Human false positives fell from two to one.
 
 ```sh
 mkdir -p data
 curl -fL https://huggingface.co/datasets/Hello-SimpleAI/HC3/resolve/4d0ff18143b5a7e1b1e79beb540c04549d1e59d3/all.jsonl -o data/hc3.jsonl
 uv run --extra neural --with 'sentence-transformers==6.3.0' --with 'transformers==5.27.0' \
-    09_eval_hc3.py data/hc3.jsonl --batch-size 32
+    09_eval_hc3.py data/hc3.jsonl
 ```
 
-We select the feature set and regularization by partial ROC-AUC up to 1% FPR, then calibrate each detector on 3,242 separate human answers. Only about three examples determine the 0.1% tail.
+The script keeps each question's answers together and uses the original HC3 split with v2 scoring and windowing. We select by partial ROC-AUC up to 1% FPR and calibrate each model on 3,242 separate human answers. Only about three examples determine the 0.1% tail.
 
-On one CUDA run, the combined model caught 94% of ChatGPT answers and flagged 2 of 4,054 human answers. Removing spaces before punctuation in both classes raised that count to 36 at the same threshold. On finance, a domain held out from fitting, selection and calibration, it flagged 43 of 3,294 human answers. The threshold was sensitive to both formatting and domain.
+The threshold was sensitive to formatting and domain. Removing spaces before punctuation in both classes raised the combined model's false positives to 20. On finance, held out as a whole domain, it flagged 43 of 3,294 human answers on a CUDA run.
 
 ---
 

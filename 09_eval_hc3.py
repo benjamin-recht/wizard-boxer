@@ -5,19 +5,16 @@ import json
 import re
 from pathlib import Path
 
-import joblib
 import numpy as np
 import torch
-from safetensors.torch import load_file
 from scipy.special import logit
 from sentence_transformers import SentenceTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
-from transformers import AutoTokenizer
 
 from data_utils import ELI5_BARE_URL_RE, ELI5_LINK_RE, calibrate_thresholds
-from standalone.predict import DEFAULT_CACHE_DIR, resolve_asset
+from standalone import predict as wb
 
 
 def normalize_v1(text):
@@ -74,23 +71,26 @@ def load_hc3(path):
     return texts, np.append(labels, labels[rows]), np.append(split, ["spacing"] * len(rows))
 
 
-def wizard_scores(texts, device, batch_size):
-    bow = joblib.load(resolve_asset("v1", "bow", "weights", DEFAULT_CACHE_DIR))
-    lexical = np.concatenate([
-        bow.predict_proba(texts[i:i + 512])[:, 1] for i in range(0, len(texts), 512)
-    ])
-    neural = importlib.import_module("04_train_neural")
-    meta = json.loads(resolve_asset("v1", "neural", "meta", DEFAULT_CACHE_DIR).read_text())
-    tokenizer = AutoTokenizer.from_pretrained(meta["backbone"])
-    model = neural.BinaryTextDetector(meta["backbone"])
-    delta = load_file(resolve_asset("v1", "neural", "weights", DEFAULT_CACHE_DIR))
-    missing, unexpected = model.load_state_dict(delta, strict=False)
-    if unexpected or any(key.startswith("head.") for key in missing):
-        raise ValueError("Incompatible ModernBERT delta")
-    scores = neural.predict_finetuned(
-        model.to(device), tokenizer, texts, device, meta["max_length"], batch_size
+def wizard_scores(texts, device):
+    windows, bounds = [], [0]
+    for text in texts:
+        windows.extend(chunk for _, _, chunk in wb.make_windows(wb.normalize_text(text)))
+        bounds.append(len(windows))
+
+    bow, _ = wb.score_bow(windows, "v2", wb.DEFAULT_CACHE_DIR)
+    # Reduce padding, then restore the window order before combining scores.
+    order = np.argsort([len(w) for w in windows], kind="stable")
+    neural = np.empty(len(windows))
+    neural[order], _ = wb.score_neural(
+        [windows[i] for i in order], "v2", wb.DEFAULT_CACHE_DIR, str(device)
     )
-    return lexical, scores.astype(float)
+
+    def k2(scores):
+        # Keep full precision for fitting. The standalone CLI rounds for display.
+        return np.array([scores[i] if j == i + 1 else sorted(scores[i:j])[-2]
+                         for i, j in zip(bounds, bounds[1:])])
+
+    return {"bow": k2(bow), "neural": k2(neural), "average": k2((bow + neural) / 2)}
 
 
 def embed(texts, checkpoint, device, batch_size):
@@ -113,14 +113,14 @@ def embed(texts, checkpoint, device, batch_size):
         values = model.encode(batch, prompt_name="Classification", batch_size=size,
                               convert_to_tensor=True, show_progress_bar=False)
         vectors[rows] = torch.nn.functional.normalize(values.float(), dim=1).cpu().numpy()
-    return vectors
+    return vectors.astype(float)
 
 
-def evaluate(y, split, bow, neural, vectors):
+def evaluate(y, split, scores, vectors):
     fit, tune = split == "fit", split == "tune"
     # Bound saturated probabilities and scale log odds alongside unit-norm embeddings.
-    logits = logit(np.clip(np.column_stack([bow, neural]), 1e-7, 1 - 1e-7)) / 10
-    scores = {"bow": bow, "neural": neural, "average": (bow + neural) / 2}
+    probs = np.column_stack([scores["bow"], scores["neural"]])
+    logits = logit(np.clip(probs, 1e-7, 1 - 1e-7)) / 10
     candidates = {}
     for name, x in [("stack", logits), ("gemma", vectors),
                     ("stack_gemma", np.column_stack([logits, vectors]))]:
@@ -142,22 +142,26 @@ def evaluate(y, split, bow, neural, vectors):
             human = score[(split == group) & (y == 0)]
             ai = score[(split == group) & (y == 1)]
             fp, tp = (human >= threshold).sum(), (ai >= threshold).sum()
+            # Retrospective ROC comparison at the same human error budget.
+            budget = int(0.001 * len(human))
+            cutoff = np.sort(human)[::-1][budget]
             print(f"{name:12} {group:8} threshold={threshold:.6f}  "
                   f"FP={fp}/{len(human)} ({fp / len(human):.3%})  "
-                  f"recall={tp}/{len(ai)} ({tp / len(ai):.2%})")
+                  f"recall={tp}/{len(ai)} ({tp / len(ai):.2%})  "
+                  f"ROC: {(ai > cutoff).sum()} TP at {(human > cutoff).sum()} FP")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hc3", type=Path, help="English HC3 all.jsonl")
     parser.add_argument("--gemma", default="google/embeddinggemma-2")
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=16, help="Maximum Gemma batch size")
     args = parser.parse_args()
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
     device = importlib.import_module("04_train_neural").pick_device()
     print(f"Scoring on {device}")
     texts, y, split = load_hc3(args.hc3)
-    bow, neural = wizard_scores(texts, device, args.batch_size)
+    scores = wizard_scores(texts, device)
     vectors = embed(texts, args.gemma, device, args.batch_size)
-    evaluate(y, split, bow, neural, vectors)
+    evaluate(y, split, scores, vectors)
