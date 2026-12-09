@@ -26,7 +26,7 @@ Also, for kicks, I included a simple detector fit by logistic regression on a Ba
 | **BoW (`@ 50%`)** | `0.337%` | `96.50%` | `89%–100%` |
 | **BoW (strict)** | `0.022%` | `88.00%` | `71%–83%` |
 
-*\*Pangram 4.1 figures are from Pangram's own model card (`0.009%` FPR on ~782k human docs, `0.37%` FNR across 26 models on 520k AI docs), not evaluated on our holdout or 2026 probe. Wizard Boxer numbers are evaluated on our 105k pre-Nov-2022 holdout, zero-shot pure human vs. AI on `pangram/editlens_iclr`, and our 223-doc 2026 frontier probe (`claude-sonnet-5-5`, `gpt-5.5`, `gemini-3.5-flash`).*
+*\*Pangram 4.1 numbers are their figures and were not evaluated on our holdout or 2026 probe. They charge too much money for that.*
 
 ---
 
