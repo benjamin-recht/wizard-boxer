@@ -10,14 +10,23 @@ Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](h
 This repo provides a script that runs out of the box and also serves as a readable, end-to-end tutorial runnable on an Apple Silicon laptop or a remote GPU server.
 
 This version used
-1. A starting corpus of 69,256 examples of pre-Nov-2022 writing. (See 01_build_pool.py for description).
-2. 33 dollars of queries to open-weight models hosted on Together AI for AI text generation. (See 02_generate_mirrors.py) No close weight models were used for training data.
+1. A final training set of 69,256 paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing (plus 15,000 `peS2o` academic abstracts). (See `01_build_pool.py` for description.)
+2. 33 dollars of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
 3. A standard neural-network classifier fine-tuned from the ModernBERT-base model.
 
-At its default operating point, where items are classified at the 50% probability threshold, the model achieves a `0.065%` FPR with `99.63%` F1 on Pangram's public editlens_iclr benchmark and `97%–100%` recall on unseen 2026 closed-weight models. If you want a lower false positive rate, you can set `--operating-point fpr_0.0001`. This yields a classifier matching Pangram 4.1's advertised FPR, but now with worse recall (`96.0%` F1 on  editlens_iclr and `92%–98%` recall on 2026 closed-weight models).
+At its default operating point, where items are classified at the 50% probability threshold, the model achieves a `0.065%` FPR with `99.63%` F1 on Pangram's public `editlens_iclr` benchmark and `97%–100%` recall on unseen 2026 closed-weight models. If you want a lower false positive rate, you can set `--operating-point fpr_0.0001`. This yields a classifier matching Pangram 4.1's advertised FPR (`0.010%` vs. `0.009%`), but now with lower recall (`96.0%` F1 on `editlens_iclr` and `92%–98%` recall on 2026 closed-weight models).
 
-Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). 
-This yields a 40 MB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At its strict operating point (--operating-point fpr_0.0001), the Bag-of-Words model gets a `0.022%` False Positive Rate (`23 / 105,322`, ~1 in `4,580`) on the holdout set, `88.0%` F1 on Pangram's public editlens_iclr benchmark, and `71%–83%` recall on unseen 2026 frontier models. At the 50% threshold, its FPR is `0.337%`, editlens_iclr F1 is `94.9%`, and 2026 frontier recall is `86%–96%`. 
+Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). This yields a 40 MB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At its strict operating point (`--operating-point fpr_0.0001`), the Bag-of-Words model gets a `0.022%` False Positive Rate (`23 / 105,322`, ~1 in `4,580`) on the holdout set, `88.0%` F1 on Pangram's public `editlens_iclr` benchmark, and `71%–83%` recall on unseen 2026 frontier models. At the 50% threshold, its FPR is `0.337%`, `editlens_iclr` F1 is `96.5%`, and 2026 frontier recall is `89%–100%`.
+
+| Model | Holdout FPR | `editlens_iclr` F1 (binary) | Frontier Recall |
+| :--- | :---: | :---: | :---: |
+| **Pangram 4.1 (advertised)\*** | `0.009%` | — | `99.6%`\* |
+| **Neural (`@ 50%`)** | `0.065%` | `99.63%` | `97%–100%` |
+| **Neural (strict)** | `0.010%` | `95.99%` | `92%–98%` |
+| **BoW (`@ 50%`)** | `0.337%` | `96.50%` | `89%–100%` |
+| **BoW (strict)** | `0.022%` | `88.00%` | `71%–83%` |
+
+*\*Pangram 4.1 figures are from Pangram's own model card (`0.009%` FPR on ~782k human docs, `0.37%` FNR across 26 models on 520k AI docs), not evaluated on our holdout or 2026 probe. Wizard Boxer numbers are evaluated on our 105k pre-Nov-2022 holdout, zero-shot pure human vs. AI on `pangram/editlens_iclr`, and our 223-doc 2026 frontier probe (`claude-sonnet-5-5`, `gpt-5.5`, `gemini-3.5-flash`).*
 
 ---
 
