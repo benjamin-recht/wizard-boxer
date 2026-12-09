@@ -10,7 +10,7 @@ Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](h
 This repo provides a script that runs out of the box and also serves as a readable, end-to-end tutorial runnable on an Apple Silicon laptop or a remote GPU server.
 
 This version (`v0.3.0`) used
-1. A final training set of 68,786 binary paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing (plus 15,000 `peS2o` academic abstracts). (See `01_build_pool.py` for description.)
+1. A final training set of 68,786 binary paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing. (See `01_build_pool.py` for description.)
 2. ~37 dollars (`$36.55` from scratch) of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
 3. A standard neural-network classifier fine-tuned from the ModernBERT-base model.
 
