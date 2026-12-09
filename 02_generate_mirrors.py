@@ -394,6 +394,38 @@ def build_mirror_prompt(client: httpx.Client, doc: dict, tracker: SpendTracker) 
     return prompt, f"brief: {brief}"
 
 
+def build_scholarly_prompt(client: httpx.Client, doc: dict, tracker: SpendTracker) -> tuple[str, str]:
+    """Return (prompt, label) for citation- and quantitative-rich empirical paper mirrors."""
+    brief = summarize_topic(client, doc, tracker)
+    n_words = min(int(doc["n_words"]), 700)
+    meta = doc.get("meta") or {}
+    field = meta.get("field") or "economics and empirical social science"
+    title = meta.get("title") or ""
+    t_part = f' from a working paper titled "{title[:140]}"' if title else ""
+    tmpl = _pick_variant(doc["id"], [
+        (
+            "Write a realistic empirical {field} working-paper body excerpt{t} covering this brief: {b} "
+            "Write in dense journal prose (~{n} words) and naturally weave in realistic inline author-year "
+            "citations such as (Author and Author, 2019; Author et al., 2021), pointers to tables or figures "
+            "(e.g., Table 2, Column 3; Figure 1, Panel A; Section 3.2), and concrete quantitative findings "
+            "(point estimates, standard errors, or p-values). {no_meta}"
+        ),
+        (
+            "Draft an academic research paper body section{t} in {field} based on: {b} Aim for ~{n} words "
+            "of realistic scholarly prose that includes parenthetical or bracketed literature citations, "
+            "explicit references to empirical tables, appendix specifications, or equations, and specific "
+            "numerical results or sample sizes. {no_meta}"
+        ),
+        (
+            "Compose a multi-paragraph {field} paper excerpt (introduction or empirical results){t} matching "
+            "this brief: {b} Target ~{n} words. Match the surface style of a published working paper, "
+            "including inline citations (Author et al., 2018), Table/Figure/Section references, and brief "
+            "statistical or notation expressions where natural. {no_meta}"
+        ),
+    ])
+    return tmpl.format(t=t_part, field=field, b=brief, n=n_words, no_meta=NO_META), f"scholarly ({field}): {brief}"
+
+
 def build_continuation_prompt(doc: dict) -> tuple[str, str, str] | None:
     """Return (prompt, label, human_continuation) for continuation mode."""
     parts = split_for_continuation(doc["text"])
@@ -492,7 +524,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Generate synthetic AI mirrors via Together AI.")
     ap.add_argument("--source", type=Path, required=True, help="Input human JSONL (e.g. data/splits_v2/train.jsonl)")
     ap.add_argument("--out", type=Path, required=True, help="Output mirror JSONL path")
-    ap.add_argument("--mode", choices=["fresh", "continuation", "edit"], default="fresh")
+    ap.add_argument("--mode", choices=["fresh", "continuation", "edit", "scholarly"], default="fresh")
     ap.add_argument("--domains", nargs="+", default=None, help="Optional domain filter (e.g. academic_body scientific)")
     ap.add_argument("--n", type=int, default=600, help="Number of docs to mirror (0 = all)")
     ap.add_argument("--roster", choices=["train", "heldout"], default="train")
@@ -568,6 +600,9 @@ def main() -> None:
             if args.mode == "fresh":
                 prompt, label = build_mirror_prompt(client, doc, tracker)
                 target_w = doc["n_words"]
+            elif args.mode == "scholarly":
+                prompt, label = build_scholarly_prompt(client, doc, tracker)
+                target_w = min(int(doc["n_words"]), 700)
             elif args.mode == "continuation":
                 built = build_continuation_prompt(doc)
                 if built is None:

@@ -31,6 +31,8 @@ import hashlib
 import importlib.util
 import json
 import math
+import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -260,6 +262,82 @@ def train_frozen(args, device: torch.device, train_texts, train_y, dev_h_texts, 
     }
 
 
+_AUG_SURNAMES = (
+    "Acemoglu", "Autor", "Banerjee", "Bertrand", "Bloom", "Card", "Chetty", "Currie",
+    "DellaVigna", "Duflo", "Finkelstein", "Glaeser", "Goldin", "Greenstone", "Hendren",
+    "Imbens", "Kaplan", "Katz", "Kleven", "Krueger", "List", "Mankiw", "Miguel", "Moll",
+    "Moretti", "Nakamura", "Neumark", "Olken", "Oster", "Piketty", "Rajan", "Restrepo",
+    "Romer", "Saez", "Steinsson", "Violante", "Wooldridge", "Chen", "Zhang", "Miller",
+)
+_AUG_TABLES = (
+    " (see Table 0, Column 0)",
+    " (Table 0, Panel A)",
+    " (Figure 0, Panel B)",
+    " (see Section 0.0 and Appendix Table A.0)",
+    " (Table 0, Columns 0-0)",
+    " (Figure 0)",
+    " (Appendix Figure A.0)",
+)
+_AUG_MATH = (
+    " (beta = -0.0, SE = 0.0, p < 0.0)",
+    " (R^0 = 0.0, N = 0)",
+    " using Y_it = alpha_i + gamma_t + beta * X_it + eps_it",
+    " (t = 0.0, p < 0.0)",
+    " where y_i = beta_0 + beta_0 * D_i + u_i",
+)
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def augment_scholarly_pdf(text: str, py_rng: random.Random) -> str:
+    """Symmetrically inject scholarly/PDF surface cues so ModernBERT cannot use them as human shortcuts."""
+    sents = _SENT_SPLIT_RE.split(text)
+    n_sents = len(sents)
+    if n_sents < 2:
+        return text
+
+    kinds = py_rng.sample(["cite", "table", "math", "hyphen_crop"], k=py_rng.randint(1, 3))
+
+    if "cite" in kinds:
+        k = min(py_rng.randint(2, 4), n_sents)
+        for idx in py_rng.sample(range(n_sents), k):
+            if sents[idx].endswith("."):
+                s1, s2 = py_rng.sample(_AUG_SURNAMES, 2)
+                style = py_rng.randint(0, 3)
+                if style == 0:
+                    c = f" ({s1} and {s2}, 0)"
+                elif style == 1:
+                    c = f" ({s1} et al., 0; {s2}, 0)"
+                elif style == 2:
+                    c = f" ({s1} et al., 0)"
+                else:
+                    c = " [0, 0]" if py_rng.random() < 0.5 else " [0]"
+                sents[idx] = sents[idx][:-1] + c + "."
+
+    if "table" in kinds:
+        k = min(py_rng.randint(1, 2), n_sents)
+        for idx in py_rng.sample(range(n_sents), k):
+            if sents[idx].endswith("."):
+                sents[idx] = sents[idx][:-1] + py_rng.choice(_AUG_TABLES) + "."
+
+    if "math" in kinds:
+        idx = py_rng.randrange(n_sents)
+        if sents[idx].endswith("."):
+            sents[idx] = sents[idx][:-1] + py_rng.choice(_AUG_MATH) + "."
+
+    out = " ".join(sents)
+    if "hyphen_crop" in kinds:
+        words = out.split()
+        if len(words) > 120 and py_rng.random() < 0.6:
+            cut_l = py_rng.randint(5, 18)
+            cut_r = py_rng.randint(5, 18)
+            words = words[cut_l:-cut_r]
+        long_idxs = [i for i, w in enumerate(words) if len(w) > 9 and w.isalpha()]
+        for i in py_rng.sample(long_idxs, min(2, len(long_idxs))):
+            words[i] = words[i][:5] + "- " + words[i][5:]
+        out = " ".join(words)
+    return out
+
+
 def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts, dev_a_texts) -> dict:
     """Mode 2 (Option B): Lightweight encoder fine-tuning with BCEWithLogitsLoss."""
     print(f"Fine-tuning {args.backbone} on {device} (epochs={args.epochs}, unfreeze_last_k={args.unfreeze_last_k})...")
@@ -275,6 +353,8 @@ def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts
     loss_fn = nn.BCEWithLogitsLoss()
 
     rng = np.random.default_rng(1337)
+    py_rng = random.Random(1337)
+    pdf_aug_p = float(getattr(args, "pdf_aug", 0.0))
     n = len(train_texts)
     steps_per_epoch = math.ceil(n / args.batch_size)
     total_steps = steps_per_epoch * args.epochs
@@ -291,7 +371,13 @@ def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts
         pbar = tqdm(range(0, n, args.batch_size), desc=f"epoch {epoch}/{args.epochs}", unit="batch")
         for start in pbar:
             idx = order[start : start + args.batch_size]
-            batch_texts = [train_texts[i] for i in idx]
+            if pdf_aug_p > 0.0:
+                batch_texts = [
+                    augment_scholarly_pdf(train_texts[i], py_rng) if py_rng.random() < pdf_aug_p else train_texts[i]
+                    for i in idx
+                ]
+            else:
+                batch_texts = [train_texts[i] for i in idx]
             batch_y = torch.tensor(train_y[idx], dtype=torch.float32, device=device)
 
             enc = tokenizer(batch_texts, padding=True, truncation=True, max_length=args.max_length, return_tensors="pt")
@@ -330,7 +416,10 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs")
     ap.add_argument("--mask-digits", action="store_true", help="Replace digits with 0 to prevent year/vintage shortcuts")
+    ap.add_argument("--collapse-whitespace", action="store_true", help="Normalize PDF hyphens/footnotes and collapse whitespace")
     ap.add_argument("--soft-labels", action="store_true", help="Use continuous [0,1] soft labels for AI-edited mirrors (finetune mode)")
+    ap.add_argument("--min-soft-label", type=float, default=0.0, help="Drop very light edit mirrors below this score (e.g. 0.55 for Option 1 binary)")
+    ap.add_argument("--pdf-aug", type=float, default=0.0, help="Symmetric scholarly/PDF artifact augmentation probability per sample (finetune mode)")
     ap.add_argument("--dev-human-limit", type=int, default=0, help="Dev human docs for threshold calibration (0 = all)")
     ap.add_argument("--max-length", type=int, default=512, help="Tokenizer max sequence length")
     ap.add_argument("--batch-size", type=int, default=16)
@@ -352,14 +441,15 @@ def main() -> None:
     train_texts, train_y, _ = load_paired_dataset(
         args.train_human, args.train_mirrors, max_pairs=args.max_pairs,
         mask_digits=args.mask_digits, soft_labels=use_soft,
+        min_soft_label=args.min_soft_label, collapse_whitespace=args.collapse_whitespace,
     )
     n_pairs = len(train_texts) // 2
 
     dev_limit = None if args.dev_human_limit <= 0 else args.dev_human_limit
-    dev_h_texts = [d["text"] for p in args.dev_human for d in load_jsonl(p, limit=dev_limit, mask_digits=args.mask_digits)]
-    dev_a_texts = [d["text"] for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits)]
+    dev_h_texts = [d["text"] for p in args.dev_human for d in load_jsonl(p, limit=dev_limit, mask_digits=args.mask_digits, collapse_whitespace=args.collapse_whitespace)]
+    dev_a_texts = [d["text"] for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits, collapse_whitespace=args.collapse_whitespace)]
 
-    print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device} | mask_digits={args.mask_digits} | soft_labels={use_soft}")
+    print(f"Mode: neural-{args.mode} | Backbone: {args.backbone} | Device: {device} | mask_digits={args.mask_digits} | collapse_ws={args.collapse_whitespace} | soft_labels={use_soft} | min_sl={args.min_soft_label} | pdf_aug={args.pdf_aug}")
     print(f"Train: {len(train_texts):,} docs ({n_pairs:,} pairs) | Dev: {len(dev_h_texts):,} human / {len(dev_a_texts):,} AI")
 
     if args.mode == "frozen":
@@ -389,7 +479,10 @@ def main() -> None:
         "backbone": args.backbone,
         "max_length": args.max_length,
         "mask_digits": args.mask_digits,
+        "collapse_whitespace": args.collapse_whitespace,
         "soft_labels": use_soft,
+        "min_soft_label": args.min_soft_label,
+        "pdf_aug": args.pdf_aug if args.mode == "finetune" else 0.0,
         "unfreeze_last_k": args.unfreeze_last_k if args.mode == "finetune" else None,
         "device": str(device),
         "n_train_pairs": n_pairs,

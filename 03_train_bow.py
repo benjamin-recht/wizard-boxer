@@ -271,6 +271,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True, help="Output model directory")
     ap.add_argument("--max-pairs", type=int, default=None, help="Optional cap on training pairs (for scaling curves)")
     ap.add_argument("--mask-digits", action="store_true", help="Replace digits with 0 to prevent year/vintage shortcuts")
+    ap.add_argument("--collapse-whitespace", action="store_true", help="Normalize PDF hyphens/footnotes and collapse whitespace")
     ap.add_argument("--min-soft-label", type=float, default=0.55, help="Drop very light edit mirrors below this score")
     ap.add_argument("--C-min", type=float, default=DEFAULT_C_MIN, help="Lower bound of Round 1 log-spaced C grid")
     ap.add_argument("--C-max", type=float, default=DEFAULT_C_MAX, help="Upper bound of Round 1 log-spaced C grid")
@@ -285,9 +286,10 @@ def main() -> None:
     train_texts, train_y, _ = load_paired_dataset(
         args.train_human, args.train_mirrors, max_pairs=args.max_pairs,
         mask_digits=args.mask_digits, soft_labels=False, min_soft_label=args.min_soft_label,
+        collapse_whitespace=args.collapse_whitespace,
     )
     n_pairs = len(train_texts) // 2
-    print(f"Training BoW detector on {len(train_texts):,} docs ({n_pairs:,} pairs, mask_digits={args.mask_digits})...")
+    print(f"Training BoW detector on {len(train_texts):,} docs ({n_pairs:,} pairs, mask_digits={args.mask_digits}, collapse_ws={args.collapse_whitespace})...")
 
     # For tiny pilots (<1000 pairs), lower min_df slightly so features are not pruned away.
     min_df_word = 2 if n_pairs < 1000 else 3
@@ -301,8 +303,8 @@ def main() -> None:
 
     # Fit TF-IDF once on train, then reuse the sparse matrices across the C sweep.
     X_train = features.fit_transform(train_texts)
-    dev_human_docs = [d for p in args.dev_human for d in load_jsonl(p, mask_digits=args.mask_digits)]
-    dev_ai_docs = [d for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits)]
+    dev_human_docs = [d for p in args.dev_human for d in load_jsonl(p, mask_digits=args.mask_digits, collapse_whitespace=args.collapse_whitespace)]
+    dev_ai_docs = [d for p in args.dev_mirrors for d in load_jsonl(p, mask_digits=args.mask_digits, collapse_whitespace=args.collapse_whitespace)]
     X_dev_h = features.transform([d["text"] for d in dev_human_docs])
     X_dev_a = features.transform([d["text"] for d in dev_ai_docs])
     dev_y_true = np.concatenate([np.zeros(X_dev_h.shape[0]), np.ones(X_dev_a.shape[0])])
@@ -319,6 +321,7 @@ def main() -> None:
     meta = {
         "model_type": "bow",
         "mask_digits": args.mask_digits,
+        "collapse_whitespace": args.collapse_whitespace,
         "min_soft_label": args.min_soft_label,
         "n_train_pairs": n_pairs,
         "n_features": int(best.clf.coef_.shape[1]),

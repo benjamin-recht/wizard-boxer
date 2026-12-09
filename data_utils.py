@@ -20,12 +20,17 @@ ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
 DIGITS_RE = re.compile(r"\d+(?:[.,]\d+)*")
 PDF_RUNON_RE = re.compile(r"([a-z])\.([A-Z][a-z])")
+PDF_HYPHEN_NL_RE = re.compile(r"([A-Za-z])-\s*\n\s*([a-z])")
+PDF_FOOTNOTE_RE = re.compile(r"(?<=[A-Za-z\)\"'])([.?!,;])(\d{1,3})(?=\s+[A-Z]|\s|$)")
 
 
-def normalize_text(text: str, mask_digits: bool = False) -> str:
+def normalize_text(text: str, mask_digits: bool = False, collapse_whitespace: bool = False) -> str:
     """Apply neutral formatting cleanup identically to human and AI text."""
     text = unicodedata.normalize("NFKC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if collapse_whitespace:
+        text = PDF_HYPHEN_NL_RE.sub(r"\1\2", text)
+        text = PDF_FOOTNOTE_RE.sub(r"\1", text)
     text = ELI5_LINK_RE.sub(r"\1", text)
     text = ELI5_BARE_URL_RE.sub("", text)
     text = PDF_RUNON_RE.sub(r"\1. \2", text)
@@ -34,11 +39,18 @@ def normalize_text(text: str, mask_digits: bool = False) -> str:
     text = text.replace("\u201c", '"').replace("\u201d", '"')
     if mask_digits:
         text = DIGITS_RE.sub("0", text)
+    if collapse_whitespace:
+        return re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
 
-def load_jsonl(path: Path, limit: int | None = None, mask_digits: bool = False) -> list[dict]:
+def load_jsonl(
+    path: Path,
+    limit: int | None = None,
+    mask_digits: bool = False,
+    collapse_whitespace: bool = False,
+) -> list[dict]:
     """Read a JSONL file into memory, applying neutral normalization to `text`."""
     records: list[dict] = []
     with path.open(encoding="utf-8") as f:
@@ -46,9 +58,11 @@ def load_jsonl(path: Path, limit: int | None = None, mask_digits: bool = False) 
             if not line.strip():
                 continue
             rec = json.loads(line)
-            rec["text"] = normalize_text(rec["text"], mask_digits=mask_digits)
+            rec["text"] = normalize_text(rec["text"], mask_digits=mask_digits, collapse_whitespace=collapse_whitespace)
             if "human_text" in rec and rec["human_text"]:
-                rec["human_text"] = normalize_text(rec["human_text"], mask_digits=mask_digits)
+                rec["human_text"] = normalize_text(
+                    rec["human_text"], mask_digits=mask_digits, collapse_whitespace=collapse_whitespace
+                )
             records.append(rec)
             if limit is not None and len(records) >= limit:
                 break
@@ -62,23 +76,24 @@ def load_paired_dataset(
     mask_digits: bool = False,
     soft_labels: bool = False,
     min_soft_label: float = 0.0,
+    collapse_whitespace: bool = False,
 ) -> tuple[list[str], np.ndarray, list[dict]]:
     """Build a balanced (human=0, AI=1 or soft_label) dataset matched by `source_id`.
 
-    Supports all three v2 mirror modes:
-      - `fresh` / `edit`: pairs `human_by_id[source_id]["text"]` with `m["text"]`.
+    Supports all mirror modes (`fresh`, `continuation`, `edit`, `scholarly`):
+      - `fresh` / `edit` / `scholarly`: pairs `human_by_id[source_id]["text"]` with `m["text"]`.
       - `continuation`: pairs `m["human_text"]` (the exact human continuation
         after the shared prefix) with `m["text"]` (the AI continuation).
     """
     human_by_id: dict[str, dict] = {}
     for hp in human_paths:
-        for rec in load_jsonl(hp, mask_digits=mask_digits):
+        for rec in load_jsonl(hp, mask_digits=mask_digits, collapse_whitespace=collapse_whitespace):
             human_by_id[rec["id"]] = rec
 
     mirrors: list[dict] = []
     seen_keys: set[tuple[str, str]] = set()
     for mp in mirror_paths:
-        for rec in load_jsonl(mp, mask_digits=mask_digits):
+        for rec in load_jsonl(mp, mask_digits=mask_digits, collapse_whitespace=collapse_whitespace):
             sid = rec["source_id"]
             mode = rec.get("mode", "fresh")
             sl = float(rec.get("soft_label", 1.0))

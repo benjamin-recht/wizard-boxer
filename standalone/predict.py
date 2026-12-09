@@ -15,15 +15,16 @@
 Single-file detector that auto-downloads and caches trained weights from
 GitHub Releases on first run (verified by SHA-256, stored in
 `~/.cache/wizard-boxer/`):
-  - Default (`--version v2`, `v0.2.0`):
+  - Default (`--version v3`, `v0.3.0`):
       * `--model neural` (default): Full 22-layer fine-tuned ModernBERT-base
-        (284 MiB fp16; loads via AutoConfig without downloading base weights).
+        (284 MiB fp16, Option 1 binary + PDF/whitespace normalization +
+        symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors).
       * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
-        Regression (40 MB; fast CPU inference, zero PyTorch required with pip).
+        Regression (39 MiB; fast CPU inference, zero PyTorch required with pip).
       * `--model both`: Run both models and print their 50/50 average.
-  - Tutorial comparison (`--version v1`, `v0.1.0`):
-      * Auto-caches the original `$16.53` v0.1.0 prototype weights from the
-        `v0.1.0` GitHub Release for side-by-side comparison.
+  - Legacy versions (`--version v2` for `v0.2.0`, `--version v1` for `v0.1.0`):
+      * Auto-cached from their respective GitHub Releases for side-by-side
+        tutorial comparison.
 
 Long documents (>380 words) are automatically scored with overlapping 300-word
 windows (never truncated at 512 tokens) using the `k2` paper rule by default.
@@ -57,6 +58,34 @@ RELEASE_BASE = "https://github.com/benjamin-recht/wizard-boxer/releases/download
 
 # Verified release artifacts for each model version.
 VERSION_SPECS: dict[str, dict] = {
+    "v3": {
+        "tag": "v0.3.0",
+        "full_neural_checkpoint": True,
+        "neural": {
+            "weights": (
+                "v3_r0_ft.safetensors",
+                f"{RELEASE_BASE}/v0.3.0/v3_r0_ft.safetensors",
+                "28da499cb3f39f675ee44e41110672466c09e3972b16f3250a342915668c0b5b",
+            ),
+            "meta": (
+                "v3_r0_ft_meta.json",
+                f"{RELEASE_BASE}/v0.3.0/v3_r0_ft_meta.json",
+                "c5784d7b05ff532b1dea6622670d97a74e7be3054d6d84c1b3fe683edd9cb706",
+            ),
+        },
+        "bow": {
+            "weights": (
+                "v3_r0_bow.joblib",
+                f"{RELEASE_BASE}/v0.3.0/v3_r0_bow.joblib",
+                "c94595f8a625e687225b2c3222a921e440f4d64b15467c92468f074ecfd9097e",
+            ),
+            "meta": (
+                "v3_r0_bow_meta.json",
+                f"{RELEASE_BASE}/v0.3.0/v3_r0_bow_meta.json",
+                "e513ef554b969a6056832f9d170c7daea65e7dfd8d9cbef9f400b022f9c1316d",
+            ),
+        },
+    },
     "v2": {
         "tag": "v0.2.0",
         "full_neural_checkpoint": True,
@@ -108,12 +137,17 @@ _ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 _ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
 _DIGITS_RE = re.compile(r"\d+(?:[.,]\d+)*")
 _PDF_RUNON_RE = re.compile(r"([a-z])\.([A-Z][a-z])")
+_PDF_HYPHEN_NL_RE = re.compile(r"([A-Za-z])-\s*\n\s*([a-z])")
+_PDF_FOOTNOTE_RE = re.compile(r"(?<=[A-Za-z\)\"'])([.?!,;])(\d{1,3})(?=\s+[A-Z]|\s|$)")
 
 
-def normalize_text(text: str, mask_digits: bool = False) -> str:
+def normalize_text(text: str, mask_digits: bool = False, collapse_whitespace: bool = False) -> str:
     """Apply neutral formatting cleanup matching training-time preprocessing."""
     text = unicodedata.normalize("NFKC", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if collapse_whitespace:
+        text = _PDF_HYPHEN_NL_RE.sub(r"\1\2", text)
+        text = _PDF_FOOTNOTE_RE.sub(r"\1", text)
     text = _ELI5_LINK_RE.sub(r"\1", text)
     text = _ELI5_BARE_URL_RE.sub("", text)
     text = _PDF_RUNON_RE.sub(r"\1. \2", text)
@@ -122,6 +156,8 @@ def normalize_text(text: str, mask_digits: bool = False) -> str:
     text = text.replace("\u201c", '"').replace("\u201d", '"')
     if mask_digits:
         text = _DIGITS_RE.sub("0", text)
+    if collapse_whitespace:
+        return re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
@@ -260,7 +296,8 @@ def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[fl
     model_p = resolve_asset(version, "bow", "weights", cache_root)
     meta = json.loads(meta_p.read_text(encoding="utf-8"))
     mask = bool(meta.get("mask_digits", False))
-    norm_texts = [normalize_text(t, mask_digits=mask) for t in texts]
+    cw = bool(meta.get("collapse_whitespace", False))
+    norm_texts = [normalize_text(t, mask_digits=mask, collapse_whitespace=cw) for t in texts]
     pipe = joblib.load(model_p)
     probs = [float(x) for x in pipe.predict_proba(norm_texts)[:, 1]]
     return probs, meta
@@ -283,7 +320,8 @@ def score_neural(texts: list[str], version: str, cache_root: Path, device_arg: s
     backbone = meta["backbone"]
     max_len = int(meta.get("max_length", 512))
     mask = bool(meta.get("mask_digits", False))
-    norm_texts = [normalize_text(t, mask_digits=mask) for t in texts]
+    cw = bool(meta.get("collapse_whitespace", False))
+    norm_texts = [normalize_text(t, mask_digits=mask, collapse_whitespace=cw) for t in texts]
 
     if device_arg != "auto":
         device = torch.device(device_arg)
@@ -390,7 +428,7 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
-    ap.add_argument("--version", choices=["v2", "v1"], default="v2", help="Model release version: v2 (default, v0.2.0) or v1 (legacy v0.1.0)")
+    ap.add_argument("--version", choices=["v3", "v2", "v1"], default="v3", help="Model release version: v3 (default, v0.3.0), v2 (v0.2.0), or v1 (v0.1.0)")
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
@@ -408,13 +446,14 @@ def main() -> None:
     args = ap.parse_args()
 
     raw = read_input_text(args.file, args.text)
-    base_text = normalize_text(raw, mask_digits=False)
+    pre_cw = args.version == "v3"
+    base_text = normalize_text(raw, mask_digits=False, collapse_whitespace=pre_cw)
     n_words = len(base_text.split())
     if n_words == 0:
         raise SystemExit("Input text is empty.")
 
     if args.no_window:
-        win_tuples = [(0, n_words, base_text)]
+        win_tuples = [(0, n_words, raw)]
     else:
         win_tuples = make_windows(base_text, window_words=args.window_words, stride_words=args.window_stride)
     win_texts = [w[2] for w in win_tuples]

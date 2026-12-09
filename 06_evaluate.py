@@ -48,7 +48,8 @@ def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_
     meta = json.loads((model_dir / "meta.json").read_text())
     mtype = meta["model_type"]
     mask_digits = bool(meta.get("mask_digits", False))
-    norm_texts = [normalize_text(t, mask_digits=mask_digits) for t in texts]
+    cw = bool(meta.get("collapse_whitespace", False))
+    norm_texts = [normalize_text(t, mask_digits=mask_digits, collapse_whitespace=cw) for t in texts]
 
     if mtype == "bow":
         pipe = joblib.load(model_dir / "pipeline.joblib")
