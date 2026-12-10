@@ -291,7 +291,9 @@ def resolve_asset(version: str, model_kind: str, asset_kind: str, cache_root: Pa
 
 def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[float], dict]:
     """Score windows with the TF-IDF + L2 Logistic Regression pipeline."""
+    import warnings
     import joblib
+    from sklearn.exceptions import InconsistentVersionWarning
 
     meta_p = resolve_asset(version, "bow", "meta", cache_root)
     model_p = resolve_asset(version, "bow", "weights", cache_root)
@@ -299,7 +301,9 @@ def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[fl
     mask = bool(meta.get("mask_digits", False))
     cw = bool(meta.get("collapse_whitespace", False))
     norm_texts = [normalize_text(t, mask_digits=mask, collapse_whitespace=cw) for t in texts]
-    pipe = joblib.load(model_p)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", InconsistentVersionWarning)
+        pipe = joblib.load(model_p)
     probs = [float(x) for x in pipe.predict_proba(norm_texts)[:, 1]]
     return probs, meta
 
