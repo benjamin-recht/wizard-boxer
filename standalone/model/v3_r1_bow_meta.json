@@ -1,0 +1,210 @@
+{
+  "model_type": "bow",
+  "mask_digits": true,
+  "collapse_whitespace": true,
+  "min_soft_label": 0.55,
+  "n_train_pairs": 69265,
+  "n_features": 2462808,
+  "C": 10.640456,
+  "c_sweep": {
+    "coarse": [
+      {
+        "C": 10.0,
+        "n_iter": 148,
+        "dev_auc": 0.98994,
+        "recall_at_0.01_fpr": 0.90802,
+        "recall_at_0.001_fpr": 0.88508
+      },
+      {
+        "C": 23.403473,
+        "n_iter": 207,
+        "dev_auc": 0.99029,
+        "recall_at_0.01_fpr": 0.9085,
+        "recall_at_0.001_fpr": 0.8846
+      },
+      {
+        "C": 54.772256,
+        "n_iter": 236,
+        "dev_auc": 0.99049,
+        "recall_at_0.01_fpr": 0.9085,
+        "recall_at_0.001_fpr": 0.88484
+      },
+      {
+        "C": 128.186102,
+        "n_iter": 149,
+        "dev_auc": 0.99059,
+        "recall_at_0.01_fpr": 0.90995,
+        "recall_at_0.001_fpr": 0.88339
+      },
+      {
+        "C": 300.0,
+        "n_iter": 90,
+        "dev_auc": 0.99069,
+        "recall_at_0.01_fpr": 0.90971,
+        "recall_at_0.001_fpr": 0.88267
+      },
+      {
+        "C": 1.0,
+        "n_iter": 97,
+        "dev_auc": 0.9867,
+        "recall_at_0.01_fpr": 0.89546,
+        "recall_at_0.001_fpr": 0.86142
+      }
+    ],
+    "fine": [
+      {
+        "C": 2.19948,
+        "n_iter": 181,
+        "dev_auc": 0.98843,
+        "recall_at_0.01_fpr": 0.90029,
+        "recall_at_0.001_fpr": 0.87397
+      },
+      {
+        "C": 4.837714,
+        "n_iter": 158,
+        "dev_auc": 0.98943,
+        "recall_at_0.01_fpr": 0.90439,
+        "recall_at_0.001_fpr": 0.88122
+      },
+      {
+        "C": 10.640456,
+        "n_iter": 156,
+        "dev_auc": 0.98998,
+        "recall_at_0.01_fpr": 0.90802,
+        "recall_at_0.001_fpr": 0.88605
+      }
+    ]
+  },
+  "train_seconds": 5156.6,
+  "dev_auc": 0.98998,
+  "thresholds": {
+    "thr_0.5": 0.5,
+    "fpr_0.01": 0.5,
+    "fpr_0.001": 0.6575582262675743,
+    "fpr_0.0001": 0.9123534080432197
+  },
+  "dev_metrics": {
+    "thr_0.5": {
+      "threshold": 0.5,
+      "dev_fpr": 0.00337,
+      "dev_recall": 0.90802
+    },
+    "fpr_0.01": {
+      "threshold": 0.5,
+      "dev_fpr": 0.00337,
+      "dev_recall": 0.90802
+    },
+    "fpr_0.001": {
+      "threshold": 0.65756,
+      "dev_fpr": 0.00103,
+      "dev_recall": 0.88605
+    },
+    "fpr_0.0001": {
+      "threshold": 0.91235,
+      "dev_fpr": 0.00015,
+      "dev_recall": 0.81482
+    }
+  },
+  "top_features": {
+    "top_ai": [
+      [
+        "word:and the",
+        10.857
+      ],
+      [
+        "char:s, ",
+        10.126
+      ],
+      [
+        "word:and that",
+        8.872
+      ],
+      [
+        "word:rather than",
+        7.895
+      ],
+      [
+        "char: \\(",
+        7.283
+      ],
+      [
+        "char:\u2014th",
+        7.179
+      ],
+      [
+        "char:,\" ",
+        6.769
+      ],
+      [
+        "word:toward",
+        6.757
+      ],
+      [
+        "char:y, ",
+        6.753
+      ],
+      [
+        "word:think of",
+        6.553
+      ],
+      [
+        "char:on\u2010",
+        6.418
+      ],
+      [
+        "char:e, ",
+        6.333
+      ]
+    ],
+    "top_human": [
+      [
+        "word:of",
+        -17.297
+      ],
+      [
+        "word:of the",
+        -12.454
+      ],
+      [
+        "char: - ",
+        -11.568
+      ],
+      [
+        "word:an",
+        -10.718
+      ],
+      [
+        "word:is",
+        -10.297
+      ],
+      [
+        "word:to",
+        -10.281
+      ],
+      [
+        "char:of ",
+        -10.244
+      ],
+      [
+        "char: of ",
+        -10.18
+      ],
+      [
+        "char:\". ",
+        -9.563
+      ],
+      [
+        "word:towards",
+        -9.082
+      ],
+      [
+        "word:in the",
+        -9.032
+      ],
+      [
+        "word:in",
+        -8.799
+      ]
+    ]
+  }
+}

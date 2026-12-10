@@ -9,23 +9,23 @@ Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](h
 
 This repo provides a script that runs out of the box and also serves as a readable, end-to-end tutorial runnable on an Apple Silicon laptop or a remote GPU server.
 
-This version (`v0.3.0`) used
-1. A final training set of 68,786 binary paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing. (See `01_build_pool.py` for description.)
-2. ~37 dollars (`$36.55` from scratch) of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
+This version (`v0.3.1`) used
+1. A final training set of 69,265 binary paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing. (See `01_build_pool.py` for description.)
+2. ~37 dollars (`$36.71` from scratch) of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
 3. A standard neural-network classifier fine-tuned from the ModernBERT-base model.
 
-At the 50% probability threshold (`--operating-point thr_0.5`), the neural model achieves a `0.174%` Holdout FPR (`183 / 105,322`) with `99.18%` F1 on Pangram's public `editlens_iclr` benchmark and `96%–99%` recall on unseen 2026 closed-weight models. At its default operating point (`--operating-point fpr_0.001`), it achieves a `0.060%` FPR (`63 / 105,322`), `98.52%` F1 on `editlens_iclr`, and `95%–98%` recall on 2026 closed-weight models. If you want an ultra-low false positive rate, you can set `--operating-point fpr_0.0001` (strict). This yields a `0.0047%` FPR (`5 / 105,322`, ~1 in 21,000 — lower than Pangram 4.1's advertised `0.009%` FPR), with `94.71%` F1 on `editlens_iclr` (`0.000%` human FPR) and `78%–92%` recall on 2026 closed-weight models.
+At the 50% probability threshold (`--operating-point thr_0.5`), the neural model achieves a `0.110%` Holdout FPR (`116 / 105,322`) with `99.30%` F1 on Pangram's public `editlens_iclr` benchmark and `96%–99%` recall on unseen 2026 closed-weight models. At its default operating point (`--operating-point fpr_0.001`), it achieves a `0.070%` FPR (`74 / 105,322`), `99.10%` F1 on `editlens_iclr`, and `96%–99%` recall on 2026 closed-weight models. If you want an ultra-low false positive rate, you can set `--operating-point fpr_0.0001` (strict). This yields a `0.0095%` FPR (`10 / 105,322`, ~1 in 10,532 — right alongside Pangram 4.1's advertised `0.009%` FPR), with `97.70%` F1 on `editlens_iclr` (`0.000%` human FPR) and `92%–96%` recall on 2026 closed-weight models.
 
-Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). This yields a 39 MiB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At the 50% threshold (`--operating-point thr_0.5`), its Holdout FPR is `0.329%` (`346 / 105,322`), `editlens_iclr` F1 is `96.61%`, and 2026 frontier recall is `89%–100%`. At its strict operating point (`--operating-point fpr_0.0001`), the Bag-of-Words model gets a `0.019%` Holdout FPR (`20 / 105,322`, ~1 in `5,266`), `87.57%` F1 on `editlens_iclr`, and `69%–79%` recall on unseen 2026 frontier models.
+Also, for kicks, I included a simple detector fit by logistic regression on a Bag of Words representation (word bigrams and character n-grams). This yields a 39 MiB linear classifier running in under half a second on a CPU. It's surprisingly not bad. At the 50% threshold (`--operating-point thr_0.5`), its Holdout FPR is `0.324%` (`341 / 105,322`), `editlens_iclr` F1 is `96.71%`, and 2026 frontier recall is `89%–96%`. At its strict operating point (`--operating-point fpr_0.0001`), the Bag-of-Words model gets a `0.016%` Holdout FPR (`17 / 105,322`, ~1 in `6,195`), `85.24%` F1 on `editlens_iclr`, and `67%–75%` recall on unseen 2026 frontier models.
 
 | Model | Holdout FPR | `editlens_iclr` F1 (binary) | Frontier Recall |
 | :--- | :---: | :---: | :---: |
 | **Pangram 4.1 (advertised)\*** | `0.009%` | — | `99.6%`\* |
-| **Neural (`@ 50%`)** | `0.174%` | `99.18%` | `96%–99%` |
-| **Neural (default `fpr_0.001`)** | `0.060%` | `98.52%` | `95%–98%` |
-| **Neural (strict `fpr_0.0001`)** | `0.0047%` | `94.71%` | `78%–92%` |
-| **BoW (`@ 50%`)** | `0.329%` | `96.61%` | `89%–100%` |
-| **BoW (strict `fpr_0.0001`)** | `0.019%` | `87.57%` | `69%–79%` |
+| **Neural (`@ 50%`)** | `0.110%` | `99.30%` | `96%–99%` |
+| **Neural (default `fpr_0.001`)** | `0.070%` | `99.10%` | `96%–99%` |
+| **Neural (strict `fpr_0.0001`)** | `0.0095%` | `97.70%` | `92%–96%` |
+| **BoW (`@ 50%`)** | `0.324%` | `96.71%` | `89%–96%` |
+| **BoW (strict `fpr_0.0001`)** | `0.016%` | `85.24%` | `67%–75%` |
 
 *\*Pangram 4.1 numbers are their figures and were not evaluated on our holdout or 2026 probe. They charge too much money for that.*
 
@@ -43,7 +43,7 @@ cd standalone
 # Default: v3 full ModernBERT-base neural detector (auto-uses Apple MPS / CUDA / CPU)
 uv run predict.py --file essay.txt
 
-# Strict ~0.005% ("1 in 20,000") FPR operating point + per-window scores on long papers
+# Strict ~0.01% ("1 in 10,000") FPR operating point + per-window scores on long papers
 uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
 
 # Pipe from clipboard or stdin
@@ -83,39 +83,39 @@ Each step is one short, linear Python file:
 
 ---
 
-## Headline Results (`v0.3.0`, Trained 100% on Open-Weights Mirrors)
+## Headline Results (`v0.3.1`, Trained 100% on Open-Weights Mirrors)
 
-Neither `v3_r0_bow` nor `v3_r0_ft` was trained on any Anthropic, OpenAI, Google, or EditLens data. All thresholds are calibrated strictly on `dev.jsonl`.
+Neither `v3_r1_bow` nor `v3_r1_ft` was trained on any Anthropic, OpenAI, Google, or EditLens data. All thresholds are calibrated strictly on `dev.jsonl`.
 
-### Holdout & OOD (`results/eval_v3_r0_ft_full.json`, `results/eval_v3_r0_bow_full.json`)
+### Holdout & OOD (`results/eval_v3_r1_ft_full.json`, `results/eval_v3_r1_bow_full.json`)
 
 | Detector | `v2` Golden `105k` FPR (`@0.5` / `@0.1%` / `@0.01%` cal) | Academic Body `12k` / Scientific `12k` (`@0.01%` cal) | ESL `586` / News `9k` / Reviews `9k` (`@0.01%` cal) | OOD Enron `15k` (`@0.01%` cal) | `peS2o` Econ/SocSci Abstracts `3k` (`@0.01%` FPR / Rec) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`v3_r0_bow`** (TF-IDF + L2 LR) | `0.329%` / `0.138%` / `0.019%` (`20/105k`) | `0.000%` / `0.058%` | `0.000%` / `0.011%` / `0.011%` | **`0.000%`** | — |
-| **`v3_r0_ft`** (`ModernBERT-base`, all 22 layers) | `0.174%` / **`0.060%`** / **`0.0047%`** (`5/105k`) | **`0.000%`** / **`0.017%`** | **`0.000%`** / **`0.000%`** / **`0.000%`** | **`0.000%`** | **`0.000%`** (`0/3k`) / **`97.5%`** (AUC `0.9999`) |
+| **`v3_r1_bow`** (TF-IDF + L2 LR) | `0.324%` / `0.135%` / `0.016%` (`17/105k`) | `0.000%` / `0.050%` | `0.000%` / `0.011%` / `0.011%` | **`0.000%`** | — |
+| **`v3_r1_ft`** (`ModernBERT-base`, all 22 layers) | **`0.110%`** / `0.070%` / **`0.0095%`** (`10/105k`) | **`0.000%`** / `0.033%` | **`0.000%`** / **`0.000%`** / **`0.000%`** | `0.013%` (`2/15k`) | `0.033%` (`1/3k`) / **`99.0%`** (AUC `0.9998`) |
 
 ### External, PDF Stress-Test, & Closed-Weight Benchmarks (Zero-Shot)
 
-- **NBER/PDF Artifact Stress Test (`results/stress_test_pdf_frontier_v3.json`, `182` Frontier AI passages with citations, tables, footnotes, inline math, & 12w `\n` wraps):**
-  - `v3_r0_ft`: median **`1.0000`**, p10 **`0.9995`**, recall **`94.5%`** (`@0.5`) / **`93.4%`** (`@0.1%` cal) / **`83.5%`** (`@0.01%` cal) — up from `28.6%` / `8.2%` in `v0.2.0` (`v2_r2_ft`).
-  - `v3_r0_bow`: median **`0.9969`**, recall **`96.2%`** (`@0.5`) / **`92.3%`** (`@0.1%` cal) / **`80.8%`** (`@0.01%` cal) — up from `80.2%` / `47.3%` in `v0.2.0`.
-- **Public `pangram/editlens_iclr` (`results/eval_editlens_v3_r0.json` — Claude Sonnet 4, GPT-4.1, Gemini 2.5 Flash, Llama-3.3-70B):**
-  - `test` (6,041 docs): `v3_r0_ft` hits Binary **ROC-AUC `0.9994`**, **F1 `99.18%`** (`@0.5`, `98.6%` rec) / **`98.52%`** (`@0.1%` cal); at `@0.01%` cal: **`0.000%` human FPR (`0/2,010`)**, `90.0%` recall. `ai_edited` recall jumped to **`48.2%`** (`@0.5`) and **`24.0%`** (`@0.01%`, nearly 2× `v0.2.0`).
-  - OOD `test_enron` (6,147 docs): `v3_r0_ft` hits Binary **ROC-AUC `0.9962`**, **`88.2%` recall** (`@0.5`) / **`30.9%` recall at `0.000%` FPR** (`@0.01%`); `ai_edited` recall jumped `27.6% -> 35.3%` (`@0.5`) and `2.9% -> 10.3%` (`@0.01%`).
-- **2026 Closed-Model Probe (`results/eval_frontier_v3_r0.json`, vs. 20k holdout):**
-  - `v3_r0_ft` (`@0.5` / `@0.1%` cal): `gpt-5.5` **`99.0%` / `98.0%`** (AUC `0.9999`), `claude-sonnet-5-5` **`97.0%` / `95.0%`** (AUC `0.9997`), `gemini-3.5-flash` **`95.8%` / `95.8%`** (AUC `0.9999`).
+- **NBER/PDF Artifact Stress Test (`results/stress_test_pdf_frontier_v3_r1.json`, `182` Frontier AI passages with citations, tables, footnotes, inline math, & 12w `\n` wraps):**
+  - `v3_r1_ft`: median **`1.0000`**, p10 **`0.9996`**, recall **`97.3%`** (`@0.5`) / **`96.7%`** (`@0.1%` cal) / **`92.3%`** (`@0.01%` cal) — up from `28.6%` / `8.2%` in `v0.2.0` (`v2_r2_ft`) and `94.5%` / `83.5%` in `v0.3.0`.
+  - `v3_r1_bow`: median **`0.9810`**, recall **`97.3%`** (`@0.5`) / **`92.9%`** (`@0.1%` cal) / `76.4%` (`@0.01%` cal).
+- **Public `pangram/editlens_iclr` (`results/eval_editlens_v3_r1.json` — Claude Sonnet 4, GPT-4.1, Gemini 2.5 Flash, Llama-3.3-70B):**
+  - `test` (6,041 docs): `v3_r1_ft` hits Binary **ROC-AUC `0.9997`**, **F1 `99.30%`** (`@0.5`, `98.8%` rec) / **`99.10%`** (`@0.1%` cal); at `@0.01%` cal: **`0.000%` human FPR (`0/2,010`)**, **`95.5%` recall (`97.70%` F1)**. `ai_edited` recall reached **`47.7%`** (`@0.5`) and **`31.3%`** (`@0.01%`, 2.4× `v0.2.0`).
+  - OOD `test_enron` (6,147 docs): `v3_r1_ft` hits Binary **ROC-AUC `0.9975`**, **`86.6%` recall** (`@0.5`), **`82.5%` recall (`90.42%` F1) at `0.000%` FPR** (`@0.1%` cal), and **`54.9%` recall at `0.000%` FPR** (`@0.01%` cal).
+- **2026 Closed-Model Probe (`results/eval_frontier_v3_r1.json`, vs. 20k holdout):**
+  - `v3_r1_ft` (`@0.5` & `@0.1%` cal / `@0.01%` cal): `gpt-5.5` **`99.0%` / `96.0%`** (AUC `0.99995`), `claude-sonnet-5-5` **`97.0%` / `92.0%`** (AUC `0.9997`), `gemini-3.5-flash` **`95.8%` / `95.8%`** (AUC `0.9998`).
 
-### Evolution: `v0.1.0` (`$16.53`) -> `v0.2.0` (`$32.50`) -> `v0.3.0` (`$36.55`)
+### Evolution: `v0.1.0` (`$16.53`) -> `v0.2.0` (`$32.50`) -> `v0.3.0` (`$36.55`) -> `v0.3.1` (`$36.71`)
 
-Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0) and [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0) and remain runnable via `--version v1` and `--version v2`. After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, Option 1 binary filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`):
+Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0), [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0), and [`v0.3.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.3.0) (`--version v1` and `--version v2` remain runnable directly). After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, Option 1 binary filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`). **`v0.3.1`** adds one round of hard-negative mining (`573` newly mined FPs mirrored for `+$0.16`), cutting `@0.5` Golden FPR by 37% and jumping strict `@0.01%` recall by `+5.5` to `+14.0` points across every benchmark:
 
-| Metric | `v0.1.0` (`r1_ft`, `$16.53`) | `v0.2.0` (`v2_r2_ft`, `$32.50`) | **`v0.3.0` (`v3_r0_ft`, `$36.55`)** |
-| :--- | :---: | :---: | :---: |
-| Strict Golden FPR (`fpr_0.0001`) | `0.095%` (`@0.1%`, `108k`) | `0.0104%` (`11/105k`) | **`0.0047%` (`5/105k`)** |
-| `peS2o` Econ/SocSci Abstracts (`3k`, `@0.01%`) | — | `0.033%` FPR / `98.0%` rec | **`0.000%` FPR / `97.5%` rec** |
-| NBER/PDF Stress Test (`182` Frontier, `@0.5` / `@0.01%`) | — | `28.6%` / `8.2%` | **`94.5%` / `83.5%`** |
-| Zero-shot `editlens/test` F1 (`@0.5`) | `95.4%` | `99.63%` | **`99.18%`** (`ai_edited` `+4.7` pts) |
-| Zero-shot `claude-5.5` / `gpt-5.5` (`@0.5`) | `90.0%` / `97.0%` | `97.0%` / `100.0%` | **`97.0%` / `99.0%`** |
+| Metric | `v0.1.0` (`$16.53`) | `v0.2.0` (`$32.50`) | `v0.3.0` (`$36.55`) | **`v0.3.1` (`$36.71`)** |
+| :--- | :---: | :---: | :---: | :---: |
+| Strict Golden FPR (`fpr_0.0001`) | `0.095%` (`@0.1%`, `108k`) | `0.0104%` (`11/105k`) | `0.0047%` (`5/105k`) | **`0.0095%` (`10/105k`)** |
+| NBER/PDF Stress Test (`182` Frontier, `@0.5` / `@0.01%`) | — | `28.6%` / `8.2%` | `94.5%` / `83.5%` | **`97.3%` / `92.3%`** |
+| Zero-shot `editlens/test` F1 (`@0.5` / `@0.01%`) | `95.4%` / — | `99.78%` / `99.63%` | `99.18%` / `94.71%` | **`99.30%` / `97.70%`** |
+| Zero-shot `claude-5.5` / `gpt-5.5` (`@0.01%` strict) | `90%` / `97%` (`@0.5`) | `97%` / `100%` | `78%` / `90%` | **`92%` / `96%`** |
+| `peS2o` Econ/SocSci Abstracts (`3k`, `@0.01%`) | — | `0.033%` FPR / `98.0%` rec | `0.000%` FPR / `97.5%` rec | `0.033%` FPR / **`99.0%` rec** |
 
 ---
 
@@ -191,4 +191,4 @@ For editing locally and running on a remote GPU machine, set `REMOTE_HOST` and `
 
 ## License
 
-Code and Bag-of-Words weights are licensed under the [MIT License](LICENSE). The released `ModernBERT-base` fine-tuned weights (`v3_r0_ft.safetensors` in `v0.3.0`, `v2_r2_ft.safetensors` in `v0.2.0`, and `r1_ft_delta.safetensors` in `v0.1.0`) are derived from `answerdotai/ModernBERT-base` (Apache-2.0); see [NOTICE](NOTICE) for attribution details.
+Code and Bag-of-Words weights are licensed under the [MIT License](LICENSE). The released `ModernBERT-base` fine-tuned weights (`v3_r1_ft.safetensors` in `v0.3.1`, `v3_r0_ft.safetensors` in `v0.3.0`, `v2_r2_ft.safetensors` in `v0.2.0`, and `r1_ft_delta.safetensors` in `v0.1.0`) are derived from `answerdotai/ModernBERT-base` (Apache-2.0); see [NOTICE](NOTICE) for attribution details.

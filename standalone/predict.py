@@ -15,10 +15,11 @@
 Single-file detector that auto-downloads and caches trained weights from
 GitHub Releases on first run (verified by SHA-256, stored in
 `~/.cache/wizard-boxer/`):
-  - Default (`--version v3`, `v0.3.0`):
+  - Default (`--version v3`, `v0.3.1`):
       * `--model neural` (default): Full 22-layer fine-tuned ModernBERT-base
         (284 MiB fp16, Option 1 binary + PDF/whitespace normalization +
-        symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors).
+        symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors
+        + Round 1 hard-negative mining).
       * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
         Regression (39 MiB; fast CPU inference, zero PyTorch required with pip).
       * `--model both`: Run both models and print their 50/50 average.
@@ -59,30 +60,30 @@ RELEASE_BASE = "https://github.com/benjamin-recht/wizard-boxer/releases/download
 # Verified release artifacts for each model version.
 VERSION_SPECS: dict[str, dict] = {
     "v3": {
-        "tag": "v0.3.0",
+        "tag": "v0.3.1",
         "full_neural_checkpoint": True,
         "neural": {
             "weights": (
-                "v3_r0_ft.safetensors",
-                f"{RELEASE_BASE}/v0.3.0/v3_r0_ft.safetensors",
-                "28da499cb3f39f675ee44e41110672466c09e3972b16f3250a342915668c0b5b",
+                "v3_r1_ft.safetensors",
+                f"{RELEASE_BASE}/v0.3.1/v3_r1_ft.safetensors",
+                "d742099349c81376f05446a8c0166256f52ec8e96ebdc3188cb351959a38d17c",
             ),
             "meta": (
-                "v3_r0_ft_meta.json",
-                f"{RELEASE_BASE}/v0.3.0/v3_r0_ft_meta.json",
-                "c5784d7b05ff532b1dea6622670d97a74e7be3054d6d84c1b3fe683edd9cb706",
+                "v3_r1_ft_meta.json",
+                f"{RELEASE_BASE}/v0.3.1/v3_r1_ft_meta.json",
+                "c89bc2adbd2d1e010b379182e3d33b709882b49d337b109411e68d2a19b69e75",
             ),
         },
         "bow": {
             "weights": (
-                "v3_r0_bow.joblib",
-                f"{RELEASE_BASE}/v0.3.0/v3_r0_bow.joblib",
-                "c94595f8a625e687225b2c3222a921e440f4d64b15467c92468f074ecfd9097e",
+                "v3_r1_bow.joblib",
+                f"{RELEASE_BASE}/v0.3.1/v3_r1_bow.joblib",
+                "85ad46cb66fbc3cfad0ab6621d52c327cf7075da9c0e3b154835efaa19306ee0",
             ),
             "meta": (
-                "v3_r0_bow_meta.json",
-                f"{RELEASE_BASE}/v0.3.0/v3_r0_bow_meta.json",
-                "e513ef554b969a6056832f9d170c7daea65e7dfd8d9cbef9f400b022f9c1316d",
+                "v3_r1_bow_meta.json",
+                f"{RELEASE_BASE}/v0.3.1/v3_r1_bow_meta.json",
+                "0ab16ee4cc5dd9818e34b7ae68f4ea65591fe1687b0e89bd4ebcdb53c2505056",
             ),
         },
     },
@@ -428,7 +429,7 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
-    ap.add_argument("--version", choices=["v3", "v2", "v1"], default="v3", help="Model release version: v3 (default, v0.3.0), v2 (v0.2.0), or v1 (v0.1.0)")
+    ap.add_argument("--version", choices=["v3", "v2", "v1"], default="v3", help="Model release version: v3 (default, v0.3.1), v2 (v0.2.0), or v1 (v0.1.0)")
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
