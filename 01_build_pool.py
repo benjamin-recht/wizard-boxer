@@ -166,6 +166,7 @@ def detokenize_ptb(text: str) -> str:
     text = text.replace("`` ", '"').replace("``", '"')
     text = text.replace(" ''", '"').replace("''", '"')
     text = re.sub(r"\s+(n't|'s|'ve|'ll|'re|'m|'d)\b", r"\1", text, flags=re.I)
+    text = re.sub(r"\s+’\s+(t|s|ve|ll|re|m|d)\b", r"’\1", text)  # curly form: "wasn ’ t", "I ’ d"
     text = re.sub(r"\s+([.,!?;:])", r"\1", text)
     return text
 
