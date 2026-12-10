@@ -1,5 +1,8 @@
 """Step 3b: Local Neural Feature Embedding & Fine-Tuned Transformer Classifier.
 
+Take a simple BERT model and fine tune it for 0-1 AI classification. I think we 
+call this "Jev!" now. I can't keep up.
+
 This script implements two minimal neural detectors (default backbone:
 `answerdotai/ModernBERT-base`, 149M params, Apache-2.0):
   1. `--mode frozen`:
