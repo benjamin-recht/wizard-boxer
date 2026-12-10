@@ -1,7 +1,10 @@
-"""Step 7 (v2): CLI inference with sliding-window scoring and 0.01%-FPR support.
+"""Step 7: CLI inference with sliding-window scoring and low-FPR support.
 
 Works with any saved checkpoint produced by `03_train_bow.py` (`bow`) or
-`04_train_neural.py` (`neural-frozen`, `neural-finetune`).
+`04_train_neural.py` (`neural-frozen`, `neural-finetune`), automatically
+applying each checkpoint's `mask_digits`, `collapse_whitespace`, and calibrated
+thresholds from `meta.json`. Passing 2+ `--model` directories also reports
+their equal-weight mean-probability ensemble.
 
 Long documents (>380 words) are automatically split into overlapping 300-word
 windows so multi-page papers are never silently truncated at 512 tokens. By
@@ -9,9 +12,9 @@ default, multi-window documents use the `k2` rule (flagged if >=2 windows clear
 the threshold), matching Paul Goldsmith-Pinkham's high-precision paper rule.
 
 Usage:
-  .venv/bin/python predict.py --model models/v2_r2_ft --file paper.txt
-  .venv/bin/python predict.py --model models/v2_r2_ft --file paper.txt --operating-point fpr_0.0001 --show-windows
-  pbpaste | .venv/bin/python predict.py --model models/v2_r2_bow models/v2_r2_ft
+  .venv/bin/python predict.py --model models/v3_r1_ft --file paper.txt
+  .venv/bin/python predict.py --model models/v3_r1_ft --file paper.txt --operating-point fpr_0.0001 --show-windows
+  pbpaste | .venv/bin/python predict.py --model models/v3_r1_bow models/v3_r1_ft
 """
 from __future__ import annotations
 

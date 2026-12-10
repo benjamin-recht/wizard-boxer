@@ -1,22 +1,28 @@
 """Step 3a: Bag-of-Words AI text detector (Word 1-2g + Char 3-5g TF-IDF + Logistic Regression).
 
-An old-school baseline for author detection.
-LLMs leave distinct lexical and punctuation fingerprints even when writing on
-  the exact same topic as a human. Combining two complementary TF-IDF views:
-    1. Word 1-2 grams  - captures vocabulary preferences and phrasal habits
+An old-school linear baseline for AI text detection. LLMs leave distinct
+lexical and punctuation fingerprints even when writing on the exact same topic
+as a human. Combining two complementary TF-IDF views:
+  1. Word 1-2 grams    - captures vocabulary preferences and phrasal habits
                          (e.g., "delve", "it's worth noting", "not only ... but").
-    2. Char 3-5 grams  - captures punctuation adjacency, morphology, contractions,
-                         em-dashes, and formatting rhythm that word tokens miss.
-This code trains an L2-regularized Logistic Regression model on these features.
-Training should run in seconds on any laptop CPU.
+  2. Char_wb 3-5 grams - captures punctuation adjacency, morphology, contractions,
+                         em-dashes, and capitalization rhythm that word tokens miss.
+
+Trains an L2-regularized Logistic Regression classifier with a two-round
+coarse-to-fine `C` sweep on `dev` (selecting by recall at 0.1% FPR, tie-broken
+by 1% FPR recall and ROC-AUC) and calibrates dev-set FPR thresholds (1%, 0.1%,
+0.01%). Supports `--mask-digits`, `--collapse-whitespace` (PDF hyphen/footnote
+cleanup), and `--min-soft-label` (default 0.55 to drop very light edits).
+Runs in seconds on small pilots and ~1 hour on full ~69k-pair CPU sweeps
+(faster when narrowing `--C-min`/`--C-max`/`--coarse-points`/`--fine-points`).
 
 Usage:
-  .venv/bin/python 03_train_bow.py \
-      --train-human data/splits/train.jsonl \
-      --train-mirrors data/mirrors/pilot_train.jsonl \
-      --dev-human data/splits/dev.jsonl \
-      --dev-mirrors data/mirrors/pilot_dev.jsonl \
-      --out models/pilot_bow
+  .venv/bin/python 03_train_bow.py --mask-digits --collapse-whitespace \
+      --train-human data/splits_v2/train.jsonl \
+      --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl \
+      --dev-human data/splits_v2/dev.jsonl \
+      --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
+      --out models/v3_r1_bow
 """
 from __future__ import annotations
 

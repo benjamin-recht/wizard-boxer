@@ -1,11 +1,22 @@
-"""Shared data loading, neutral text normalization, and threshold calibration helpers.
+"""Shared data loading, neutral text normalization, windowing, and calibration helpers.
 
-Neutral normalization runs identically on human and AI text at train and eval time:
-  - NFKC normalization (fixes PDF ligatures like `fi`/`fl` and weird spaces)
-  - Straightens typographic curly quotes and LaTeX ``...'' quotes
-  - Strips ELI5 `[link](_URL_4_)` artifacts
-  - Optional digit masking (`mask_digits=True`, replacing digits with `0`) so
-    classifiers cannot key on post-2022 years/vintage (`2024`, `2025`, `2026`).
+Helpers provided:
+  - `normalize_text`: runs identically on human and AI text at train and eval time:
+      * NFKC normalization (fixes PDF ligatures like `fi`/`fl` and non-standard spaces)
+      * Straightens typographic curly quotes and LaTeX ``...'' quotes
+      * Strips ELI5 `[link](_URL_4_)` / `_URL_4_` artifacts and fixes PDF run-on periods
+      * Optional digit masking (`mask_digits=True`, replacing digits with `0`) so
+        classifiers cannot key on post-2022 years/vintage (`2024`, `2025`, `2026`)
+      * Optional PDF/whitespace normalization (`collapse_whitespace=True`): rejoins
+        line-break hyphens (`-\n`), strips trailing footnote digits attached to
+        punctuation (preserving decimals), and collapses all whitespace runs to `" "`
+  - `load_jsonl` & `load_paired_dataset`: build balanced `(human, AI)` training sets
+    matched by `source_id` across all four mirror modes (`fresh`, `continuation`,
+    `edit`, `scholarly`), with optional `soft_labels` and `min_soft_label` filtering.
+  - `make_windows`: split long documents into overlapping word windows (default
+    300w window, 250w stride, 80w min tail) so multi-page papers are not truncated.
+  - `calibrate_thresholds`: compute dev-set human FPR quantile thresholds (default
+    1%, 0.1%, 0.01% FPR, floored at 0.5) alongside the fixed `thr_0.5` cutoff.
 """
 from __future__ import annotations
 

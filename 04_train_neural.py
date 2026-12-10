@@ -1,28 +1,36 @@
-"""Step 3b: Local Neural Feature Embedding & "Jev!" Style Classifier.
+"""Step 3b: Local Neural Feature Embedding & Fine-Tuned Transformer Classifier.
 
-This script implements two minimal neural models:
-  1. `--mode frozen` (fastest, ~seconds to train):
-       Extract L2-normalized mean-pooled embeddings from a local encoder
-       (default: `answerdotai/ModernBERT-base`, 149M params, long context),
-       and fit Logistic Regression on top.
-  2. `--mode finetune` (Open-Jev `noul` / Pangram style):
-       Fine-tune the encoder + a calibrated binary scalar head (`nn.Linear(H, 1)`)
-       with `BCEWithLogitsLoss`, outputting calibrated probabilities P(AI | text).
-       Supports `--unfreeze-last-k` to fine-tune only the top K transformer blocks
-       for fast local training on a Mac laptop (Apple Silicon MPS) or GPU.
+This script implements two minimal neural detectors (default backbone:
+`answerdotai/ModernBERT-base`, 149M params, Apache-2.0):
+  1. `--mode frozen`:
+       Extract and disk-cache (`data/cache/embeddings`) L2-normalized mean-pooled
+       embeddings from the frozen encoder, then fit L2 Logistic Regression using
+       the two-round coarse-to-fine `C` sweep from `03_train_bow.py`.
+  2. `--mode finetune` (Pangram / Wizard Boxer style):
+       Fine-tune the encoder + a binary scalar head (`nn.Linear(H, 1)`) with
+       `BCEWithLogitsLoss`, outputting probabilities P(AI | text).
+       Supports `--unfreeze-last-k` (default 4 for fast laptop MPS/GPU runs;
+       `0` unfreezes all 22 layers), `--mask-digits`, `--collapse-whitespace`,
+       `--soft-labels` or `--min-soft-label` (e.g., 0.55 for pure binary
+       filtering), and `--pdf-aug` (symmetric scholarly/PDF artifact augmentation
+       applied equally to human and AI training batches).
+
+Both modes calibrate dev-set FPR thresholds (1%, 0.1%, 0.01%) and write
+`meta.json` alongside `probe.joblib` (frozen) or `weights.pt` (finetune).
 
 Usage:
-  # Mode 1: Frozen neural embeddings + linear probe (runs in seconds!)
+  # Mode 1: Frozen neural embeddings + linear probe
   .venv/bin/python 04_train_neural.py --mode frozen \
-      --train-human data/splits/train.jsonl --train-mirrors data/mirrors/pilot_train.jsonl \
-      --dev-human data/splits/dev.jsonl --dev-mirrors data/mirrors/pilot_dev.jsonl \
-      --out models/pilot_neural_frozen
+      --train-human data/splits_v2/train.jsonl --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl \
+      --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
+      --out models/v3_frozen
 
-  # Mode 2: Lightweight encoder fine-tuning (Jev!-like calibrated binary head)
-  .venv/bin/python 04_train_neural.py --mode finetune --epochs 2 \
-      --train-human data/splits/train.jsonl --train-mirrors data/mirrors/pilot_train.jsonl \
-      --dev-human data/splits/dev.jsonl --dev-mirrors data/mirrors/pilot_dev.jsonl \
-      --out models/pilot_neural_finetune
+  # Mode 2: Full 22-layer fine-tuning with v3 PDF hygiene & binary filtering
+  .venv/bin/python 04_train_neural.py --mode finetune --epochs 2 --unfreeze-last-k 0 \
+      --mask-digits --collapse-whitespace --min-soft-label 0.55 --pdf-aug 0.35 \
+      --train-human data/splits_v2/train.jsonl --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl \
+      --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
+      --out models/v3_r1_ft
 """
 from __future__ import annotations
 
@@ -48,7 +56,7 @@ from transformers import AutoModel, AutoTokenizer
 from data_utils import calibrate_thresholds, load_jsonl, load_paired_dataset
 
 # Default backbone: ModernBERT-base (149M params, native long context, Apache-2.0).
-# Also works with `microsoft/deberta-v3-base`, `distilroberta-base`, or Open-Jev backbones.
+# Also works with `microsoft/deberta-v3-base` or `distilroberta-base`.
 DEFAULT_BACKBONE = "answerdotai/ModernBERT-base"
 DEFAULT_CACHE_DIR = Path("data/cache/embeddings")
 DEFAULT_C_MIN = 0.01
@@ -91,7 +99,7 @@ def mean_pool(hidden_states: torch.Tensor, attention_mask: torch.Tensor) -> torc
 
 
 class BinaryTextDetector(nn.Module):
-    """Minimal Open-Jev `noul`-style binary detector: Encoder -> MeanPool -> Linear(H, 1)."""
+    """Minimal binary text detector: Encoder -> MeanPool -> Dropout -> Linear(H, 1)."""
 
     def __init__(self, backbone_name: str) -> None:
         super().__init__()
@@ -406,7 +414,7 @@ def train_finetune(args, device: torch.device, train_texts, train_y, dev_h_texts
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Train Neural Embedding / Open-Jev style AI detector.")
+    ap = argparse.ArgumentParser(description="Train Neural Embedding or Fine-Tuned Transformer AI detector.")
     ap.add_argument("--mode", choices=["frozen", "finetune"], default="frozen")
     ap.add_argument("--backbone", default=DEFAULT_BACKBONE)
     ap.add_argument("--train-human", type=Path, nargs="+", required=True)

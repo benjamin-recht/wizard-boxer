@@ -1,23 +1,27 @@
 """Step 5: Hard-Negative Mining (Pangram paper Algorithm 1).
 
-  After Round 0 training, most human documents are easy (p_AI ~ 0.001).
-  Almost all remaining false positives come from a small slice of human writing
-  that happens to sound smooth, formal, or encyclopedic (e.g., Wikipedia).
-  Instead of wasting budget mirroring random human documents, we:
-    1. Score our untouched human mining pool (`data/splits/mining.jsonl`, 486k docs)
-       with our Round 0 detector(s).
-    2. Collect every human document falsely flagged as AI (`score >= threshold`),
-       capped per domain so no single domain dominates.
-    3. Write those harvested "hard negatives" to a JSONL file so `02_generate_mirrors.py`
-       can generate fresh AI twins for them, then retrain on Round 0 + Round 1 pairs.
+After Round 0 training, most human documents are easy (p_AI ~ 0.001). Almost
+all remaining false positives come from a small slice of human writing that
+sounds smooth, formal, or encyclopedic. Instead of wasting budget mirroring
+random human documents, we:
+  1. Stream one or more untouched human mining pools (e.g.,
+     `data/splits_v2/mining.jsonl`, 460,681 docs) through one or more trained
+     detectors, optionally skipping previously mined IDs via `--exclude` for
+     multi-round mining.
+  2. Collect the union of human documents falsely flagged as AI
+     (`score >= threshold`, default `--threshold-key thr_0.5`), uniformly capped
+     per domain (`--cap-per-domain`, default 5000) so no single domain dominates.
+  3. Write the harvested hard negatives to JSONL (preserving the original schema
+     plus `mined_scores`) so `02_generate_mirrors.py` can generate fresh AI
+     twins for them before retraining.
 
 Usage:
   .venv/bin/python 05_mine_hard_negatives.py \
-      --models models/r0_bow_38413 models/r0_ft_38413 \
-      --mining data/splits/mining.jsonl \
-      --out data/mirrors/round1_mined_human.jsonl \
-      --report results/mining_round1.json \
-      --samples results/mining_round1_samples.md
+      --models models/v3_r0_bow models/v3_r0_ft \
+      --mining data/splits_v2/mining.jsonl \
+      --out data/mirrors_v3/r1_mined_human.jsonl \
+      --report results/mining_v3_round1.json \
+      --samples results/mining_v3_round1_samples.md
 """
 from __future__ import annotations
 

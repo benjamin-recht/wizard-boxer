@@ -11,8 +11,8 @@ Evaluates any saved BoW or Neural detector across EditLens's three test splits
 
 Usage:
   .venv/bin/python 07_eval_editlens.py \
-      --models models/r1_bow models/r1_ft \
-      --out results/eval_editlens_r1.json
+      --models models/v3_r1_bow models/v3_r1_ft \
+      --out results/eval_editlens_v3_r1.json
 """
 from __future__ import annotations
 

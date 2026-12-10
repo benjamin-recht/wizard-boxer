@@ -1,26 +1,39 @@
 """Step 2: Generate non-leaky AI "synthetic mirrors" via Together AI.
 
-This generates the AI writing for the classifier (See Pangram paper Sec 4.2). 
-The data set is strictly balanced. For each human document we generate an AI twin 
-matched on topic, domain, and length. To prevent leaking verbatim human phrasing 
-into the mirror we either:
-    - Metadata-direct domains (news, qa, creative, scientific, student):
-      prompt the LLM directly from the dataset's title/question/prompt.
-    - Text-only domains (reviews, wikipedia, books, esl):
-      two-step "topic brief -> fresh write" using a cheap fast model to extract
-      a 1-2 sentence neutral brief, then asking the target model to write from this.
+This generates the AI writing for the classifier (see Pangram paper Sec 4.2).
+For each human document we generate an AI twin matched on topic, domain, and
+length across 7 open-weight training model families (plus 4 held-out open-weight
+families reserved for unseen-generator evaluation). Supports four `--mode`
+options and optional `--domains` filtering:
+
+  - `fresh` (default): prevents leaking verbatim human phrasing into the mirror:
+      * 1-step metadata-direct domains (news, qa, creative, scientific, student):
+        prompt the LLM directly from the dataset's title/question/prompt.
+      * 2-step brief-then-write domains (academic_body, web_prose, wikipedia,
+        tech_qa, reviews, books, esl): extract a 1-2 sentence neutral topic brief
+        with a fast model, then ask the target model to write fresh from the brief.
+  - `continuation`: splits `>=220w` documents at a sentence boundary near 90-130w
+    and asks the LLM to continue seamlessly (storing the exact human continuation).
+  - `edit`: asks the LLM to copy-edit/polish `80-750w` documents, rejecting outputs
+    below 45% original length or above 0.78 word-trigram overlap, and assigning a
+    continuous `soft_label = clip(1 - trigram_overlap, 0.35, 0.95)`.
+  - `scholarly`: 2-step brief-then-write mode producing citation-, Table/Figure-,
+    and quantitative-rich academic paper excerpts (up to 700w).
 
 Cost & safety guarantees:
-  - Models are flagged to not use reasoning (flags were extracted and test in Step 0).
+  - Models are configured to suppress reasoning tokens (flags tested in Step 0).
   - Every API call logs exact tokens & USD cost to logs/usage.jsonl.
   - Enforces both a per-run `--budget` guard and a hard $1,000 global project cap.
   - Resumable (skips already-completed source_ids) and lock-protected.
 
 Usage:
-  # 1% pilot (train + dev + held-out unseen models, ~$1 total):
-  .venv/bin/python 02_generate_mirrors.py --source data/splits/train.jsonl \
-      --out data/mirrors/pilot_train.jsonl --n 600 --roster train --budget 5 \
-      --sample-pairs results/pilot_pairs.md
+  .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
+      --out data/mirrors_v2/r0_train_fresh.jsonl --mode fresh --n 40000 \
+      --roster train --budget 25 --tag v2_r0_fresh
+
+  .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
+      --out data/mirrors_v3/r0_train_scholarly.jsonl --mode scholarly \
+      --domains academic_body --n 5000 --roster train --budget 8 --tag v3_scholarly
 """
 from __future__ import annotations
 
@@ -54,7 +67,7 @@ MIN_WORDS = 50
 BRIEF_MODEL = "Qwen/Qwen3.8-Flash"
 
 MODELS: dict[str, dict] = {
-    # --- 8 training families (zero-reasoning verified, avg ~$0.19/M in, $0.68/M out) ---
+    # --- 7 training families (zero-reasoning verified, avg ~$0.19/M in, $0.68/M out) ---
     "Qwen/Qwen3.8-Flash": {
         "group": "train", "in": 0.15, "out": 0.47, "stream": True,
         "extra": {"reasoning_effort": "none"},

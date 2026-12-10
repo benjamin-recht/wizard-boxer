@@ -1,24 +1,33 @@
 """Step 6b: Frontier closed-model evaluation probe (Anthropic, OpenAI, Google).
 
-Before spending API budget generating frontier training data, measure zero-shot
-recall of our open-weights-trained detectors on 100 matched synthetic mirrors
-from each major frontier provider (300 mirrors total, ~$2):
-  - Anthropic: claude-sonnet-5-5
+Measure zero-shot recall of our open-weights-trained detectors on paired
+synthetic mirrors from each major frontier provider (up to 100/model by default):
+  - Anthropic: claude-sonnet-5-5 (thinking={"type": "between_tools"})
   - OpenAI:    gpt-5.5 (reasoning_effort="none")
   - Google:    gemini-3.5-flash (thinkingBudget=0)
 
 All three providers mirror the exact same balanced set of pre-2022 human
 documents (reusing Step 2's non-leaky prompt builder and Step-A topic briefs),
 giving a paired comparison across providers with zero topic confounding.
+Evaluates each saved detector (plus a diagnostic equal-weight mean-probability
+ensemble when 2+ models are supplied), and supports `--eval-only` to re-score
+cached mirrors on new checkpoints at $0 API cost.
 
 Usage:
+  # Generate mirrors and score models:
   .venv/bin/python 08_probe_frontier.py \
-      --source data/splits/dev.jsonl --n-per-model 100 --budget 6.0 \
+      --source data/splits_v2/dev.jsonl --n-per-model 100 --budget 6.0 \
       --mirrors-out data/mirrors/frontier_eval.jsonl \
       --sample-pairs results/frontier_pairs.md \
-      --models models/r1_bow models/r1_ft \
-      --golden data/splits/golden.jsonl --golden-limit 20000 \
-      --out results/eval_frontier_probe.json
+      --models models/v3_r1_bow models/v3_r1_ft \
+      --golden data/splits_v2/golden.jsonl --golden-limit 20000 \
+      --out results/eval_frontier_v3_r1.json
+
+  # Re-evaluate existing cached mirrors at $0:
+  .venv/bin/python 08_probe_frontier.py --eval-only \
+      --mirrors-out data/mirrors/frontier_eval.jsonl \
+      --models models/v3_r1_bow models/v3_r1_ft \
+      --golden data/splits_v2/golden.jsonl --out results/eval_frontier_v3_r1.json
 """
 from __future__ import annotations
 

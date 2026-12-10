@@ -6,14 +6,14 @@ contain realistic PDF-extracted academic artifacts:
   - Table, Figure, and Section references (`Table 2, Column 3`, `Figure 1, Panel A`)
   - Trailing footnote digits stuck onto punctuation (`.12 `)
   - Broken PDF hyphens (`inter- temporal` and `deregu-\nlation`)
-  - Inline math / regression notation (`Y_it = alpha_i + gamma_t + beta * X_it + eps_it`)
+  - Inline math / regression notation (`Y_it = alpha_i + gamma_t + beta * Treat_it + eps_it`)
   - Hard 12-word PyMuPDF single-newline wrapping (`\n`)
 
 Usage:
   .venv/bin/python 09_stress_test_pdf.py \
-      --models models/v2_r2_ft models/v3_r0_ft models/v3_r0_bow \
-      --ai-sources data/mirrors/frontier_eval.jsonl data/mirrors_v2/r0_dev_fresh.jsonl \
-      --out results/stress_test_pdf_v3.json
+      --models models/v2_r2_ft models/v3_r1_ft models/v3_r1_bow \
+      --ai-sources data/mirrors/frontier_eval.jsonl \
+      --out results/stress_test_pdf_frontier_v3_r1.json
 """
 from __future__ import annotations
 

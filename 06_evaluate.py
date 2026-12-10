@@ -1,24 +1,29 @@
 """Step 3c / Step 6: Evaluation Suite for AI Detectors.
 
-AI-detector evaluation requires (Pangram paper Sec 5):
-  1. Golden-holdout FPR - measured on human documents that were NEVER trained on
-     and NEVER mined.
+Evaluates any saved `bow`, `neural-frozen`, or `neural-finetune` checkpoint
+(automatically reading `mask_digits`, `collapse_whitespace`, and calibrated
+thresholds from `meta.json`) across four core axes (Pangram paper Sec 5):
+  1. Golden-holdout FPR - measured on untouched pre-Nov-2022 human documents
+     that were NEVER trained on and NEVER mined.
   2. Per-domain FPR & ESL fairness - verify the detector does not penalize
-     non-native English student writers (`esl`).
-  3. Recall at fixed low-FPR operating points (1% FPR, 0.1% FPR, and 0.5) on:
-       - In-roster held-out AI mirrors
-       - Unseen-generator AI mirrors (models NEVER seen during training, e.g. Kimi-K3.1-Pro)
-  4. Out-of-distribution (OOD) FPR on untouched Enron emails (`ood.jsonl`).
-  5. Zero-shot benchmark against Pangram's public `pangram/editlens_iclr`.
+     non-native English student writers (`esl`) or specific domains.
+  3. Recall & ROC-AUC across all saved thresholds (0.5, 1% FPR, 0.1% FPR, and
+     0.01% FPR) on:
+       - In-roster held-out AI mirrors (`--ai-eval`)
+       - Unseen-generator AI mirrors (`--ai-heldout`, e.g. Kimi-K3.1-Pro)
+  4. Out-of-distribution (OOD) FPR on untouched Enron emails (`--ood`).
+
+(For zero-shot evaluation on Pangram's public `pangram/editlens_iclr` dataset,
+see `07_eval_editlens.py`.)
 
 Usage:
   .venv/bin/python 06_evaluate.py \
-      --model models/pilot_bow \
-      --golden data/splits/golden.jsonl --golden-limit 5000 \
-      --ai-eval data/mirrors/pilot_dev.jsonl \
-      --ai-heldout data/mirrors/pilot_heldout.jsonl \
-      --ood data/splits/ood.jsonl --ood-limit 2000 \
-      --out results/eval_pilot_bow.json
+      --model models/v3_r1_ft \
+      --golden data/splits_v2/golden.jsonl --golden-limit 0 \
+      --ai-eval data/mirrors_v2/r0_dev_fresh.jsonl \
+      --ai-heldout data/mirrors_v2/r0_heldout_fresh.jsonl \
+      --ood data/splits_v2/ood.jsonl --ood-limit 0 \
+      --out results/eval_v3_r1_ft_full.json
 """
 from __future__ import annotations
 

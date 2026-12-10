@@ -21,8 +21,9 @@ In-domain sources (12 domains, 721,917 docs):
      Source: `common-pile/peS2o_filtered` (2000 <= year <= 2022, created < cutoff).
      Strips title, abstract, and References/Bibliography tail; chunks paper bodies
      into 280-460w windows (150-700w kept, max 4/paper, filtered by `is_clean_prose`),
-     capped at 12% per primary field (prioritizing Economics, CS, Math, Social
-     Sciences, Physics). Grouped by `paper_id` so splits are paper-disjoint.
+     capped at 12% per primary field (prioritizing Economics, Computer Science,
+     Mathematics, Political Science, Sociology, Psychology, Physics). Grouped
+     by `paper_id` so splits are paper-disjoint.
   3. web_prose (cap 80k; 79,837 docs, avg 434.1w)
      Source: `HuggingFaceFW/fineweb` (`CC-MAIN-2022-40`, `CC-MAIN-2021-43`,
      `CC-MAIN-2020-45`, evenly split). English only (language_score >= 0.90),
@@ -183,7 +184,7 @@ def is_clean_prose(text: str, min_avg_line: float = 30.0) -> bool:
     words = text.split()
     if not words:
         return False
-    # Reject if >30% of tokens contain no alphabetic letters (tables / raw equations).
+    # Reject if >28% of tokens contain no alphabetic letters (tables / raw equations).
     alpha_ratio = sum(1 for w in words if any(c.isalpha() for c in w)) / len(words)
     if alpha_ratio < 0.72:
         return False
@@ -230,8 +231,9 @@ def iter_scientific(target_docs: int) -> Iterator[tuple[str, dict]]:
     """arXiv abstracts from 2000-01 through 2022-10, stratified by era & subject.
 
     Allocates 50% to 2000-2017 (18 years) and 50% to 2018-2022 (5 years) and
-    caps any single top-level subject prefix at 22% per year so cs/stat/econ/
-    q-bio/math are well represented alongside physics.
+    caps physics subfields at 25% (2018-2022) or 40% (2000-2017) and any other
+    primary subject at 30% per year so cs/stat/econ/q-bio/math are well
+    represented alongside physics.
     """
     early_years = list(range(2000, 2018))
     recent_years = list(range(2018, 2023))
@@ -306,7 +308,7 @@ def iter_academic_body(target_docs: int) -> Iterator[tuple[str, dict]]:
         if cut:
             raw = raw[: cut[-1]]
 
-        # Skip title + abstract (first 2 paragraphs) and chunk body into 280-480w windows.
+        # Skip title + abstract (first 2 paragraphs) and chunk body into 280-460w windows.
         paras = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
         if len(paras) < 4:
             continue
@@ -373,7 +375,7 @@ def iter_tech_qa(target_docs: int) -> Iterator[tuple[str, dict]]:
 
 
 def iter_wikipedia(target_docs: int) -> Iterator[tuple[str, dict]]:
-    """March 1, 2022 English Wikipedia multi-paragraph articles (200-550w, no stubs)."""
+    """March 1, 2022 English Wikipedia multi-paragraph articles (>=150w, up to ~320w, no stubs)."""
     ds = load_dataset("rumbleFTW/wikipedia-20220301-en-raw", split="train", streaming=True)
     for row in ds:
         raw = (row.get("text") or "").strip()
