@@ -1,4 +1,4 @@
-# Wizard Boxer (A cheap, open AI text detector)
+# Wizard Boxer (An open AI text detector)
 
 Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](http://pangram.com) AI text detector. I used Google Neon to mimic the pipeline proposed in the original [Pangram paper](https://arxiv.org/abs/2402.14873). 
 1. Gather human writing samples from before November 2022.
@@ -11,7 +11,7 @@ This repo provides a script that runs out of the box and also serves as a readab
 
 This version (`v0.3.1`) used
 1. A final training set of 69,265 binary paired examples, drawn and hard-negative mined from a 736,917-doc corpus of pre-Nov-2022 writing. (See `01_build_pool.py` for description.)
-2. ~37 dollars (`$36.71` from scratch) of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
+2. `$36.71` of queries to open-weight models hosted on Together AI for AI text generation. (See `02_generate_mirrors.py`.) No closed-weight models were used for training data.
 3. A standard neural-network classifier fine-tuned from the ModernBERT-base model.
 
 At the 50% probability threshold (`--operating-point thr_0.5`), the neural model achieves a `0.110%` Holdout FPR (`116 / 105,322`) with `99.30%` F1 on Pangram's public `editlens_iclr` benchmark and `96%–99%` recall on unseen 2026 closed-weight models. At its default operating point (`--operating-point fpr_0.001`), it achieves a `0.070%` FPR (`74 / 105,322`), `99.10%` F1 on `editlens_iclr`, and `96%–99%` recall on 2026 closed-weight models. If you want an ultra-low false positive rate, you can set `--operating-point fpr_0.0001` (strict). This yields a `0.0095%` FPR (`10 / 105,322`, ~1 in 10,532 — right alongside Pangram 4.1's advertised `0.009%` FPR), with `97.70%` F1 on `editlens_iclr` (`0.000%` human FPR) and `92%–96%` recall on 2026 closed-weight models.
