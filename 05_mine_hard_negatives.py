@@ -1,11 +1,10 @@
 """Step 5: Hard-Negative Mining (Pangram paper Algorithm 1).
 
 After Round 0 training, most human documents are easy (p_AI ~ 0.001). Almost
-all remaining false positives come from a small slice of human writing that
-sounds smooth, formal, or encyclopedic. Instead of wasting budget mirroring
-random human documents, we:
+all remaining false positives come from a small slice of human writing. So
+instead of wasting budget mirroring random human documents, we:
   1. Stream one or more untouched human mining pools (e.g.,
-     `data/splits_v2/mining.jsonl`, 460,681 docs) through one or more trained
+     `data/splits_v2/mining.jsonl`) through one or more trained
      detectors, optionally skipping previously mined IDs via `--exclude` for
      multi-round mining.
   2. Collect the union of human documents falsely flagged as AI
