@@ -2,7 +2,7 @@
 
 A self-contained, single-file AI text detector CLI. Trained weights are hosted on GitHub Releases and automatically downloaded, SHA-256 verified, and cached in `~/.cache/wizard-boxer/` on first run (zero Git LFS, zero login required).
 
-- **Default (`--version v3`, `v0.3.1`):** Trained on `69,265` Option 1 binary pre-Nov-2022 human + open-weights mirror pairs (12 domains + `peS2o` abstracts + `5,000` citation-rich scholarly mirrors + Round 1 hard-negative mining, PDF/whitespace normalization, and symmetric scholarly/PDF artifact augmentation; `$36.71` from-scratch API spend, zero closed-model training data).
+- **Default (`--version v3`, `v0.3.1`):** Trained on `69,265` binary pre-Nov-2022 human + open-weights mirror pairs (12 domains + `peS2o` abstracts + `5,000` citation-rich scholarly mirrors + Round 1 hard-negative mining, PDF/whitespace normalization, and symmetric scholarly/PDF artifact augmentation; `$36.71` from-scratch API spend, zero closed-model training data).
 - **Previous versions (`--version v2` for `v0.2.0`, `--version v1` for `v0.1.0`):** Auto-cached from their GitHub Releases for side-by-side tutorial comparison.
 
 ## Quickstart

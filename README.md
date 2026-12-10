@@ -69,11 +69,11 @@ Each step is one short, linear Python file:
 | File | Role |
 | :--- | :--- |
 | `00_probe_together.py` | Probe live Together AI serverless models, pricing, and zero-reasoning flags. |
-| `01_build_pool.py` | Stream 12 strictly verified pre-Nov-2022 English domains (736,917 docs, plus `peS2o` econ/social-science abstracts) with anti-shortcut hygiene into `train`, `dev`, `mining`, `golden`, and `ood` (Enron) splits. |
-| `02_generate_mirrors.py` | Generate non-leaky topic/length-matched AI mirrors via Together AI across 3 modes (`fresh`, `continuation`, and soft-labeled `edit`) with strict spend caps. |
-| `data_utils.py` | Neutral formatting normalization (NFKC, PDF run-on fix, optional digit masking), matched pairing, sliding windows, and dev-set FPR threshold calibration (`1%`, `0.1%`, `0.01%`). |
+| `01_build_pool.py` | Stream 12 strictly verified pre-Nov-2022 English domains (721,917 docs) plus 15,000 OOD Enron emails (736,917 docs total) with anti-shortcut hygiene into `train`, `dev`, `mining`, `golden`, and `ood` splits. |
+| `02_generate_mirrors.py` | Generate non-leaky topic/length-matched AI mirrors via Together AI across 4 modes (`fresh`, `continuation`, soft-labeled `edit`, and citation-rich `scholarly`) with optional `--domains` filtering and strict spend caps. |
+| `data_utils.py` | Neutral formatting normalization (NFKC, PDF run-on fix, optional digit masking, and optional `collapse_whitespace` PDF/whitespace cleanup), matched pairing, sliding windows, and dev-set FPR threshold calibration (`1%`, `0.1%`, `0.01%`). |
 | `03_train_bow.py` | Word (1-2g) + character (`char_wb` 3-5g) TF-IDF + L2 Logistic Regression with two-round bracketing `C` sweep on `dev`. |
-| `04_train_neural.py` | Local `ModernBERT-base` classifier: `--mode frozen` (cached embeddings + `C` sweep) and `--mode finetune` (all 22 layers or last-K blocks + calibrated scalar head + soft labels). |
+| `04_train_neural.py` | Local `ModernBERT-base` classifier: `--mode frozen` (cached embeddings + `C` sweep) and `--mode finetune` (all 22 layers or last-K blocks, binary or soft-label BCE, `--min-soft-label`, and symmetric `--pdf-aug` scholarly/PDF augmentation). |
 | `05_mine_hard_negatives.py` | Stream the `mining.jsonl` human pool and harvest false positives for Pangram Algorithm 1 hard-negative mining (supports multi-round exclusion). |
 | `06_evaluate.py` | Unified evaluator for `bow`, `neural-frozen`, and `neural-finetune` across holdout, per-domain/ESL fairness, unseen generators, and OOD Enron. |
 | `07_eval_editlens.py` | Zero-shot benchmark on Pangram's public `pangram/editlens_iclr` dataset (binary + AI-edited co-written splits + OOD Enron). |
@@ -107,14 +107,14 @@ Neither `v3_r1_bow` nor `v3_r1_ft` was trained on any Anthropic, OpenAI, Google,
 
 ### Evolution: `v0.1.0` (`$16.53`) -> `v0.2.0` (`$32.50`) -> `v0.3.0` (`$36.55`) -> `v0.3.1` (`$36.71`)
 
-Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0), [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0), and [`v0.3.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.3.0) (`--version v1` and `--version v2` remain runnable directly). After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, Option 1 binary filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`). **`v0.3.1`** adds one round of hard-negative mining (`573` newly mined FPs mirrored for `+$0.16`), cutting `@0.5` Golden FPR by 37% and jumping strict `@0.01%` recall by `+5.5` to `+14.0` points across every benchmark:
+Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0), [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0), and [`v0.3.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.3.0) (`--version v1` and `--version v2` remain runnable directly). After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, binary-only filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`). **`v0.3.1`** adds one round of hard-negative mining (`573` newly mined FPs mirrored for `+$0.16`), cutting `@0.5` Golden FPR by 37% and jumping strict `@0.01%` recall by `+5.5` to `+14.0` points across every benchmark:
 
 | Metric | `v0.1.0` (`$16.53`) | `v0.2.0` (`$32.50`) | `v0.3.0` (`$36.55`) | **`v0.3.1` (`$36.71`)** |
 | :--- | :---: | :---: | :---: | :---: |
 | Strict Golden FPR (`fpr_0.0001`) | `0.095%` (`@0.1%`, `108k`) | `0.0104%` (`11/105k`) | `0.0047%` (`5/105k`) | **`0.0095%` (`10/105k`)** |
 | NBER/PDF Stress Test (`182` Frontier, `@0.5` / `@0.01%`) | — | `28.6%` / `8.2%` | `94.5%` / `83.5%` | **`97.3%` / `92.3%`** |
-| Zero-shot `editlens/test` F1 (`@0.5` / `@0.01%`) | `95.4%` / — | `99.78%` / `99.63%` | `99.18%` / `94.71%` | **`99.30%` / `97.70%`** |
-| Zero-shot `claude-5.5` / `gpt-5.5` (`@0.01%` strict) | `90%` / `97%` (`@0.5`) | `97%` / `100%` | `78%` / `90%` | **`92%` / `96%`** |
+| Zero-shot `editlens/test` F1 (`@0.5` / `@0.01%`) | `95.4%` / — | `99.63%` / `95.99%` | `99.18%` / `94.71%` | **`99.30%` / `97.70%`** |
+| Zero-shot `claude-5.5` / `gpt-5.5` (`@0.01%` strict) | `90%` / `97%` (`@0.5`) | `92%` / `98%` | `78%` / `90%` | **`92%` / `96%`** |
 | `peS2o` Econ/SocSci Abstracts (`3k`, `@0.01%`) | — | `0.033%` FPR / `98.0%` rec | `0.000%` FPR / `97.5%` rec | `0.033%` FPR / **`99.0%` rec** |
 
 ---
@@ -133,58 +133,66 @@ cp .env.example .env
 
 For editing locally and running on a remote GPU machine, set `REMOTE_HOST` and `REMOTE_PATH` in `.env` and use the helper targets in `Makefile` (`make sync`, `make remote CMD="..."`, `make remote-bg NAME=... CMD="..."`, `make pull-results`).
 
-### End-to-End `v0.2.0` Commands
+### End-to-End `v0.3.1` Commands
 
 ```sh
-# 1. Build verified pre-Nov-2022 12-domain human splits ($0)
+# 1. Build verified pre-Nov-2022 12-domain human splits + OOD Enron ($0)
 .venv/bin/python 01_build_pool.py --out-dir data/splits_v2
 
-# 2. Generate Round 0 mirrors across fresh, continuation, and edit modes (~$29.23)
+# 2. Generate Round 0 mirrors across fresh, continuation, edit, and scholarly modes (~$33.28)
 .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
     --out data/mirrors_v2/r0_train_fresh.jsonl --mode fresh --n 40000 --roster train --budget 25 --tag v2_r0_fresh
 .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
     --out data/mirrors_v2/r0_train_cont.jsonl --mode continuation --n 10000 --roster train --budget 8 --tag v2_r0_cont
 .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
     --out data/mirrors_v2/r0_train_edit.jsonl --mode edit --n 6000 --roster train --budget 6 --tag v2_r0_edit
+.venv/bin/python 02_generate_mirrors.py --source data/splits_v2/train.jsonl \
+    --out data/mirrors_v3/r0_train_scholarly.jsonl --mode scholarly --domains academic_body \
+    --n 5000 --roster train --budget 8 --tag v3_r0_scholarly
 .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/dev.jsonl \
     --out data/mirrors_v2/r0_dev_fresh.jsonl --mode fresh --n 2500 --roster train --budget 3 --tag v2_r0_dev
 .venv/bin/python 02_generate_mirrors.py --source data/splits_v2/dev.jsonl \
     --out data/mirrors_v2/r0_heldout_fresh.jsonl --mode fresh --n 1200 --roster heldout --budget 8 --tag v2_r0_heldout
 
-# 3. Train Round 0 digit-masked BoW and full 22-layer ModernBERT-base detectors
-.venv/bin/python 03_train_bow.py --mask-digits \
+# 3. Train Round 0 BoW and full 22-layer ModernBERT-base detectors (PDF hygiene + binary filtering + --pdf-aug)
+.venv/bin/python 03_train_bow.py --mask-digits --collapse-whitespace --min-soft-label 0.55 \
     --train-human data/splits_v2/train.jsonl \
-    --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl data/mirrors_v2/r0_train_cont.jsonl data/mirrors_v2/r0_train_edit.jsonl \
+    --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl data/mirrors_v2/r0_train_cont.jsonl \
+                    data/mirrors_v2/r0_train_edit.jsonl data/mirrors_v3/r0_train_scholarly.jsonl \
     --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
-    --out models/v2_r0_bow
+    --out models/v3_r0_bow
 .venv/bin/python 04_train_neural.py --mode finetune --epochs 2 --unfreeze-last-k 0 \
-    --mask-digits --soft-labels --batch-size 16 \
+    --mask-digits --collapse-whitespace --min-soft-label 0.55 --pdf-aug 0.35 --batch-size 16 \
     --train-human data/splits_v2/train.jsonl \
-    --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl data/mirrors_v2/r0_train_cont.jsonl data/mirrors_v2/r0_train_edit.jsonl \
+    --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl data/mirrors_v2/r0_train_cont.jsonl \
+                    data/mirrors_v2/r0_train_edit.jsonl data/mirrors_v3/r0_train_scholarly.jsonl \
     --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
-    --out models/v2_r0_ft
+    --out models/v3_r0_ft
 
-# 4. Round 1 & Round 2 hard-negative mining + mirroring (~$2.57 total)
+# 4. Hard-negative mining + mirroring + retraining into v3_r1_*
 .venv/bin/python 05_mine_hard_negatives.py \
-    --models models/v2_r0_bow models/v2_r0_ft --mining data/splits_v2/mining.jsonl \
-    --out data/mirrors_v2/r1_mined_human.jsonl --report results/mining_v2_r1.json
-.venv/bin/python 02_generate_mirrors.py --source data/mirrors_v2/r1_mined_human.jsonl \
-    --out data/mirrors_v2/r1_mined_mirrors.jsonl --mode fresh --n 0 --roster train --budget 10 --tag v2_r1_mined
-# (Retrain v2_r1_*, mine remaining FPs with --exclude data/mirrors_v2/r1_mined_human.jsonl,
-#  optionally mix in peS2o econ/social-science abstracts [+$0.71], and retrain v2_r2_*)
+    --models models/v3_r0_bow models/v3_r0_ft --mining data/splits_v2/mining.jsonl \
+    --out data/mirrors_v3/r1_mined_human.jsonl --report results/mining_v3_round1.json
+.venv/bin/python 02_generate_mirrors.py --source data/mirrors_v3/r1_mined_human.jsonl \
+    --out data/mirrors_v3/r1_mined_mirrors.jsonl --mode fresh --n 0 --roster train --budget 10 --tag v3_r1_mined
+# (For academic_body FPs, mirror with --mode scholarly; then add r1_mined_human.jsonl +
+#  r1_mined_mirrors.jsonl to Step 3 to train models/v3_r1_bow and models/v3_r1_ft.)
 
-# 5. Evaluate on full 105k holdout + 15k OOD Enron + EditLens + Frontier probe
-.venv/bin/python 06_evaluate.py --model models/v2_r2_ft \
+# 5. Evaluate on full 105k holdout + 15k OOD Enron + EditLens + Frontier probe + PDF stress test
+.venv/bin/python 06_evaluate.py --model models/v3_r1_ft \
     --golden data/splits_v2/golden.jsonl --golden-limit 0 \
     --ai-eval data/mirrors_v2/r0_dev_fresh.jsonl --ai-heldout data/mirrors_v2/r0_heldout_fresh.jsonl \
-    --ood data/splits_v2/ood.jsonl --ood-limit 0 --out results/eval_v2_r2_ft_full.json
-.venv/bin/python 07_eval_editlens.py --models models/v2_r2_bow models/v2_r2_ft \
-    --out results/eval_editlens_v2_r2.json
-.venv/bin/python 08_probe_frontier.py --eval-only --models models/v2_r2_bow models/v2_r2_ft \
-    --golden data/splits_v2/golden.jsonl --out results/eval_frontier_v2_r2.json
+    --ood data/splits_v2/ood.jsonl --ood-limit 0 --out results/eval_v3_r1_ft_full.json
+.venv/bin/python 07_eval_editlens.py --models models/v3_r1_bow models/v3_r1_ft \
+    --out results/eval_editlens_v3_r1.json
+.venv/bin/python 08_probe_frontier.py --eval-only --source data/splits_v2/dev.jsonl \
+    --models models/v3_r1_bow models/v3_r1_ft \
+    --golden data/splits_v2/golden.jsonl --out results/eval_frontier_v3_r1.json
+.venv/bin/python 09_stress_test_pdf.py --models models/v3_r1_bow models/v3_r1_ft \
+    --ai-sources data/mirrors/frontier_eval.jsonl --out results/stress_test_pdf_frontier_v3_r1.json
 
 # 6. Score any text or paper with your trained checkpoint
-.venv/bin/python predict.py --model models/v2_r2_ft --file paper.txt --operating-point fpr_0.0001 --show-windows
+.venv/bin/python predict.py --model models/v3_r1_ft --file paper.txt --operating-point fpr_0.0001 --show-windows
 ```
 
 ---

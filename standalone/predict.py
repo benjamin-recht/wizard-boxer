@@ -17,7 +17,7 @@ GitHub Releases on first run (verified by SHA-256, stored in
 `~/.cache/wizard-boxer/`):
   - Default (`--version v3`, `v0.3.1`):
       * `--model neural` (default): Full 22-layer fine-tuned ModernBERT-base
-        (284 MiB fp16, Option 1 binary + PDF/whitespace normalization +
+        (284 MiB fp16, binary-only filtering + PDF/whitespace normalization +
         symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors
         + Round 1 hard-negative mining).
       * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
