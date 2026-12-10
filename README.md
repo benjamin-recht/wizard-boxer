@@ -20,7 +20,7 @@ Also, for kicks, I included a simple detector fit by logistic regression on a Ba
 
 | Model | Holdout FPR | `editlens_iclr` F1 (binary) | Frontier Recall |
 | :--- | :---: | :---: | :---: |
-| **Pangram 4.1 (advertised)\*** | `0.009%` | — | `99.6%`\* |
+| **Pangram 4.1 (advertised)\*** | `0.009%` | — | `99.6%` |
 | **Neural (`@ 50%`)** | `0.110%` | `99.30%` | `96%–99%` |
 | **Neural (default `fpr_0.001`)** | `0.070%` | `99.10%` | `96%–99%` |
 | **Neural (strict `fpr_0.0001`)** | `0.0095%` | `97.70%` | `92%–96%` |
