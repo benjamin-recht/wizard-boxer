@@ -161,6 +161,8 @@ def make_windows(
     while start < n:
         end = min(n, start + window_words)
         if windows and (end - start) < min_tail_words:
+            s = windows[-1][0]  # stretch the last window over the short tail instead of dropping it
+            windows[-1] = (s, n, " ".join(words[s:n]))
             break
         windows.append((start, end, " ".join(words[start:end])))
         if end == n:
