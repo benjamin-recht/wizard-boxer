@@ -28,7 +28,8 @@ GitHub Releases on first run (verified by SHA-256, stored in
         tutorial comparison.
 
 Long documents (>380 words) are automatically scored with overlapping 300-word
-windows (never truncated at 512 tokens) using the `k2` paper rule by default.
+windows (right-aligned final window, never truncated at 512 tokens) using the
+`k2` paper rule by default (2nd-highest window on 3+ windows, `max` on 2 windows).
 
 Quickstart (zero manual setup with uv):
   uv run predict.py --file essay.txt
@@ -182,6 +183,8 @@ def make_windows(
             s = windows[-1][0]  # stretch the last window over the short tail instead of dropping it
             windows[-1] = (s, n, " ".join(words[s:n]))
             break
+        if end == n and (end - start) < window_words:
+            start = max(0, n - window_words)  # right-align final window so it has full context
         windows.append((start, end, " ".join(words[start:end])))
         if end == n:
             break
@@ -405,7 +408,9 @@ def aggregate_windows(scores: list[float], thr: float, paper_rule: str) -> dict:
     if len(scores) == 1:
         p_doc = p_max
     elif paper_rule == "k2":
-        p_doc = p_k2
+        # Use 2nd-highest window on 3+ window docs (multi-page papers); on 2-window docs,
+        # k2 collapses to min(w1, w2), so use max over the two full-length windows instead.
+        p_doc = p_k2 if len(scores) >= 3 else p_max
     elif paper_rule == "max":
         p_doc = p_max
     else:
@@ -445,7 +450,7 @@ def main() -> None:
     ap.add_argument("--window-stride", type=int, default=250, help="Word stride between windows")
     ap.add_argument("--no-window", action="store_true", help="Disable sliding windows (single chunk)")
     ap.add_argument("--paper-rule", choices=["k2", "max", "mean"], default="k2",
-                    help="Multi-window aggregation: k2 (2nd-highest window, default), max, or mean")
+                    help="Multi-window aggregation: k2 (2nd-highest on 3+ windows, max on 2; default), max, or mean")
     ap.add_argument("--show-windows", action="store_true", help="Print per-window probabilities")
     ap.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR, help="Directory for cached release weights")
     ap.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")

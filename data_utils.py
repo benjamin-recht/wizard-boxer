@@ -164,6 +164,8 @@ def make_windows(
             s = windows[-1][0]  # stretch the last window over the short tail instead of dropping it
             windows[-1] = (s, n, " ".join(words[s:n]))
             break
+        if end == n and (end - start) < window_words:
+            start = max(0, n - window_words)  # right-align final window so it has full context
         windows.append((start, end, " ".join(words[start:end])))
         if end == n:
             break

@@ -107,7 +107,7 @@ Neither `v3_r1_bow` nor `v3_r1_ft` was trained on any Anthropic, OpenAI, Google,
 
 ### Evolution: `v0.1.0` (`$16.53`) -> `v0.2.0` (`$32.50`) -> `v0.3.0` (`$36.55`) -> `v0.3.1` (`$36.71`)
 
-Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0), [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0), and [`v0.3.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.3.0) (`--version v1` and `--version v2` remain runnable directly). After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, binary-only filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`). **`v0.3.1`** adds one round of hard-negative mining (`573` newly mined FPs mirrored for `+$0.16`), cutting `@0.5` Golden FPR by 37% and jumping strict `@0.01%` recall by `+5.5` to `+14.0` points across every benchmark:
+Previous releases are preserved at Git tags [`v0.1.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.1.0), [`v0.2.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.2.0), and [`v0.3.0`](https://github.com/benjamin-recht/wizard-boxer/releases/tag/v0.3.0) (`--version v1` and `--version v2` remain runnable directly). After `v0.2.0`, real-world testing on PDF-extracted NBER economics working papers (issue [`#2`](https://github.com/benjamin-recht/wizard-boxer/issues/2)) revealed that `v2`'s 22-layer neural model had learned a "PDF/citations/tables = human" shortcut from `peS2o` and was suppressed on academic edits by `0.35` soft labels. `v0.3.0` fixed all three with PDF/whitespace normalization, binary-only filtering (`--min-soft-label 0.55`), symmetric scholarly/PDF augmentation, and `5,000` citation-rich scholarly mirrors (`+$4.05`). **`v0.3.1`** adds one round of hard-negative mining (`573` newly mined FPs mirrored for `+$0.16`), cutting `@0.5` Golden FPR by 37% (`0.174% -> 0.110%`). Note that `v0.3.0`'s dev-calibrated `fpr_0.0001` threshold landed conservatively stricter (`0.0047%` Golden FPR vs. `0.0095%` for `v0.3.1`), so roughly half of the raw strict-column jump below reflects that FPR difference; in an independent 102k-doc matched-FPR check (issue [`#5`](https://github.com/benjamin-recht/wizard-boxer/issues/5)), Round 1 mining still improves strict recall across every split (`+3.1` pts on `editlens/test`, `+11.0` pts on `test_enron`, `+2.5` pts on `test_llama`, and `+3.0` pts on `ai_edited`):
 
 | Metric | `v0.1.0` (`$16.53`) | `v0.2.0` (`$32.50`) | `v0.3.0` (`$36.55`) | **`v0.3.1` (`$36.71`)** |
 | :--- | :---: | :---: | :---: | :---: |
@@ -132,6 +132,15 @@ cp .env.example .env
 ```
 
 For editing locally and running on a remote GPU machine, set `REMOTE_HOST` and `REMOTE_PATH` in `.env` and use the helper targets in `Makefile` (`make sync`, `make remote CMD="..."`, `make remote-bg NAME=... CMD="..."`, `make pull-results`).
+
+### Pre-Built Dataset (`brecht18/wizard-boxer-data`)
+
+The exact pre-Nov-2022 human splits (`splits_v2/`, 751,917 docs including `peS2o` econ/social-science abstracts) and open-weights AI mirrors (`mirrors_v2/`, zero closed-model data) used to train and evaluate `v0.3.1` are published in Parquet format on Hugging Face: **[`brecht18/wizard-boxer-data`](https://huggingface.co/datasets/brecht18/wizard-boxer-data)** (with `manifest.json` and a Parquet-to-JSONL unpack snippet in the Dataset Card).
+
+The exact **`69,265`** training pairs of `v3_r1_ft` / `v3_r1_bow` (`68,786` for `v3_r0_*` without the `v3_r1_mined_*` files) are produced with `--mask-digits --collapse-whitespace --min-soft-label 0.55` from:
+- **`--train-human` (5 files):** `splits_v2/train.jsonl`, `splits_v2/pes2o_abs_train.jsonl`, `mirrors_v2/round1_mined_human.jsonl`, `mirrors_v2/round2_mined_human.jsonl`, `mirrors_v2/v3_r1_mined_human.jsonl`
+- **`--train-mirrors` (10 files):** `mirrors_v2/round0_fresh.jsonl`, `round0_cont.jsonl`, `round0_edit.jsonl`, `round1_mined_mirrors.jsonl`, `round2_mined_mirrors.jsonl`, `round2_pes2o_abs_fresh.jsonl`, `round2_pes2o_abs_edit.jsonl`, `v3_scholarly_train.jsonl`, `v3_r1_mined_acad_mirrors.jsonl`, `v3_r1_mined_other_mirrors.jsonl`
+- **`--dev-human` / `--dev-mirrors`:** `splits_v2/{dev,pes2o_abs_dev}.jsonl` and `mirrors_v2/{dev_fresh,dev_cont,dev_edit,dev_pes2o_abs,v3_scholarly_dev}.jsonl`
 
 ### End-to-End `v0.3.1` Commands
 

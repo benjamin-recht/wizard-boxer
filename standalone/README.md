@@ -54,7 +54,7 @@ python predict.py --model bow --file essay.txt
 - `--operating-point {fpr_0.0001,fpr_0.001,fpr_0.01,thr_0.5}`: Saved dev-calibrated threshold (default: `fpr_0.001`; use `fpr_0.0001` for strict `~0.01%` FPR).
 - `--threshold FLOAT`: Manual probability threshold override.
 - `--window-words N` / `--window-stride N` / `--no-window`: Long documents (>380 words) are automatically scored with overlapping 300-word windows (stride 250) instead of truncating at 512 tokens.
-- `--paper-rule {k2,max,mean}`: Multi-window document rule (`k2` = 2nd-highest window, default; `max`; `mean`).
+- `--paper-rule {k2,max,mean}`: Multi-window document rule (`k2` = 2nd-highest window on 3+ windows / `max` on 2 windows, default; `max`; `mean`).
 - `--show-windows`: Print per-window probabilities.
 - `--cache-dir PATH`: Override weight cache directory (default: `$WIZARD_BOXER_CACHE` or `~/.cache/wizard-boxer`).
 - `--device {auto,mps,cuda,cpu}`: Accelerator override for `neural`.

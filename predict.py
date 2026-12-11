@@ -7,9 +7,11 @@ thresholds from `meta.json`. Passing 2+ `--model` directories also reports
 their equal-weight mean-probability ensemble.
 
 Long documents (>380 words) are automatically split into overlapping 300-word
-windows so multi-page papers are never silently truncated at 512 tokens. By
-default, multi-window documents use the `k2` rule (flagged if >=2 windows clear
-the threshold), matching Paul Goldsmith-Pinkham's high-precision paper rule.
+windows (with the final window right-aligned so it keeps full context) so
+multi-page papers are never silently truncated at 512 tokens. By default, the
+`k2` rule uses the 2nd-highest window on 3+ window documents (multi-page papers,
+matching Paul Goldsmith-Pinkham's high-precision paper rule) and `max` on
+2-window documents (381-550 words).
 
 Usage:
   .venv/bin/python predict.py --model models/v3_r1_ft --file paper.txt
@@ -67,7 +69,9 @@ def aggregate_windows(scores: list[float], thr: float, paper_rule: str) -> dict:
     if len(scores) == 1:
         p_doc = p_max
     elif paper_rule == "k2":
-        p_doc = p_k2
+        # Use 2nd-highest window on 3+ window docs (multi-page papers); on 2-window docs,
+        # k2 collapses to min(w1, w2), so use max over the two full-length windows instead.
+        p_doc = p_k2 if len(scores) >= 3 else p_max
     elif paper_rule == "max":
         p_doc = p_max
     else:
@@ -96,7 +100,7 @@ def main() -> None:
     ap.add_argument("--window-stride", type=int, default=250, help="Word stride between windows")
     ap.add_argument("--no-window", action="store_true", help="Disable sliding windows (score as single truncated chunk)")
     ap.add_argument("--paper-rule", choices=["k2", "max", "mean"], default="k2",
-                    help="Multi-window aggregation: k2 (2nd-highest window, default), max, or mean")
+                    help="Multi-window aggregation: k2 (2nd-highest on 3+ windows, max on 2; default), max, or mean")
     ap.add_argument("--show-windows", action="store_true", help="Print per-window probabilities")
     ap.add_argument("--device", default="auto", help="auto, mps, cuda, or cpu")
     ap.add_argument("--json", action="store_true", help="Output JSON")
