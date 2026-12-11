@@ -103,7 +103,10 @@ def main() -> None:
     args = ap.parse_args()
 
     raw = read_input_text(args.file, args.text)
-    base_text = normalize_text(raw, mask_digits=False)
+    # Collapse before windowing (as standalone/predict.py does): make_windows drops newlines,
+    # so PDF hyphen line breaks could no longer be rejoined later in score_texts.
+    pre_cw = any(json.loads((m / "meta.json").read_text()).get("collapse_whitespace", False) for m in args.model)
+    base_text = normalize_text(raw, mask_digits=False, collapse_whitespace=pre_cw)
     n_words = len(base_text.split())
     if n_words == 0:
         raise SystemExit("Input text is empty.")

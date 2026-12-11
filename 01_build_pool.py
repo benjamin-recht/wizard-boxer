@@ -166,6 +166,7 @@ def detokenize_ptb(text: str) -> str:
     text = text.replace("`` ", '"').replace("``", '"')
     text = text.replace(" ''", '"').replace("''", '"')
     text = re.sub(r"\s+(n't|'s|'ve|'ll|'re|'m|'d)\b", r"\1", text, flags=re.I)
+    text = re.sub(r"\s+’\s+(t|s|ve|ll|re|m|d)\b", r"’\1", text)  # curly form: "wasn ’ t", "I ’ d"
     text = re.sub(r"\s+([.,!?;:])", r"\1", text)
     return text
 
@@ -472,7 +473,8 @@ def iter_email(target_docs: int) -> Iterator[tuple[str, dict]]:
         m = re.search(r"\bBody:\s*", raw)
         if m:
             raw = raw[m.end():]
-        raw = re.sub(r"^(?:(?:Cc|Bcc|Subject|From|To):[^\n]*\n|\s)+", "", raw, flags=re.I)
+        # Long Cc/Bcc lists wrap onto tab-indented lines ("\n\taddr@enron.com"); strip those too.
+        raw = re.sub(r"^(?:(?:Cc|Bcc|Subject|From|To):[^\n]*(?:\n\t[^\n]*@[^\n]*)*\n|\s)+", "", raw, flags=re.I)
         paras = [re.sub(r"\s*\n\s*", " ", p).strip() for p in re.split(r"\n\s*\n", raw)]
         yield "\n\n".join(p for p in paras if p), {}
 
