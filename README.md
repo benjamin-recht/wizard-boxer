@@ -60,7 +60,15 @@ uv run predict.py --version v2 --file paper.txt
 uv run predict.py --version v1 --file essay.txt
 ```
 
-See [`standalone/README.md`](standalone/README.md) for `pip` instructions, sliding-window flags, and cache options.
+To score many texts without reloading the model each time, keep it loaded on the GPU with a local server and send it text whenever you like:
+
+```sh
+uv run serve.py                                     # loads once; listens on 127.0.0.1:8765 only
+curl -s --data-binary @essay.txt localhost:8765     # from another terminal
+pbpaste | curl -s --data-binary @- localhost:8765
+```
+
+See [`standalone/README.md`](standalone/README.md) for `pip` instructions, sliding-window flags, cache options, and `serve.py` options.
 
 ### 2. Follow or Reproduce the Full Tutorial Pipeline (Repo Root)
 

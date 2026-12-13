@@ -60,6 +60,24 @@ python predict.py --model bow --file essay.txt
 - `--device {auto,mps,cuda,cpu}`: Accelerator override for `neural`.
 - `--json`: Emit machine-readable JSON.
 
+## Keep the Model Loaded (`serve.py`)
+
+Each `predict.py` call reloads PyTorch and the 284 MiB checkpoint, which takes much longer than scoring a few windows on the GPU. To score many texts, start a local server once and send it text as often as you like:
+
+```sh
+uv run serve.py            # loads the neural model once, prints "Ready on mps ..."
+
+# from another terminal
+curl -s --data-binary @essay.txt localhost:8765
+pbpaste | curl -s --data-binary @- localhost:8765
+curl -s --data-binary @paper.txt "localhost:8765/?windows=1&operating_point=fpr_0.0001"
+curl -s --data-binary @essay.txt "localhost:8765/?json=1"
+```
+
+It uses the same normalization, sliding windows, thresholds and paper rule as `predict.py` (neural model only). Server options: `--port`, `--version`, `--device`, `--batch-size`, `--operating-point`, `--paper-rule`, `--window-words`, `--window-stride`, `--cache-dir`. Per-request query parameters: `json=1`, `windows=1`, `operating_point`, `threshold`, `paper_rule`, `window_words`, `window_stride`, `no_window=1`.
+
+It listens on `127.0.0.1` only, refuses requests from web pages (an `Origin` header) or with a non-loopback `Host` (DNS rebinding), and rejects bodies over 5 MB.
+
 ## Benchmark Summary (`v0.3.1`, Untouched Holdout & Zero-Shot)
 
 | Model | Golden FPR (`105k` docs, `@0.1%` / `@0.01%` cal) | Academic Body / OOD Enron (`@0.01%` cal) | NBER/PDF Stress Test (`182` Frontier, wrapped `@0.5` / `@0.01%`) | Zero-Shot `editlens/test` (`@0.5` F1 / AUC) |
