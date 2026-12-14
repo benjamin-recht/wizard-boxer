@@ -86,6 +86,12 @@ def load_scorer(model_dir: Path, batch_size: int, device_arg: str):
             model, tokenizer, [normalize_text(t, mask_digits=mask_digits, collapse_whitespace=cw) for t in texts], device, max_length=max_len, batch_size=batch_size
         )
 
+    if mtype == "causal-lora":
+        model, tokenizer = nm.load_causal_lora(model_dir, meta, device, tokenizer=tokenizer)
+        return name, meta, lambda texts: nm.predict_causal_lora(
+            model, tokenizer, [normalize_text(t, mask_digits=mask_digits, collapse_whitespace=cw) for t in texts], device, max_length=max_len, batch_size=batch_size
+        )
+
     raise ValueError(f"Unknown model_type: {mtype}")
 
 

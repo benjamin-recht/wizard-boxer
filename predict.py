@@ -1,7 +1,7 @@
 """Step 7: CLI inference with sliding-window scoring and low-FPR support.
 
 Works with any saved checkpoint produced by `03_train_bow.py` (`bow`) or
-`04_train_neural.py` (`neural-frozen`, `neural-finetune`), automatically
+`04_train_neural.py` (`neural-frozen`, `neural-finetune`, `causal-lora`), automatically
 applying each checkpoint's `mask_digits`, `collapse_whitespace`, and calibrated
 thresholds from `meta.json`. Passing 2+ `--model` directories also reports
 their equal-weight mean-probability ensemble.
