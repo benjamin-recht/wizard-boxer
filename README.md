@@ -73,9 +73,9 @@ Each step is one short, linear Python file:
 | `02_generate_mirrors.py` | Generate non-leaky topic/length-matched AI mirrors via Together AI across 4 modes (`fresh`, `continuation`, soft-labeled `edit`, and citation-rich `scholarly`) with optional `--domains` filtering and strict spend caps. |
 | `data_utils.py` | Neutral formatting normalization (NFKC, PDF run-on fix, optional digit masking, and optional `collapse_whitespace` PDF/whitespace cleanup), matched pairing, sliding windows, and dev-set FPR threshold calibration (`1%`, `0.1%`, `0.01%`). |
 | `03_train_bow.py` | Word (1-2g) + character (`char_wb` 3-5g) TF-IDF + L2 Logistic Regression with two-round bracketing `C` sweep on `dev`. |
-| `04_train_neural.py` | Local `ModernBERT-base` classifier: `--mode frozen` (cached embeddings + `C` sweep) and `--mode finetune` (all 22 layers or last-K blocks, binary or soft-label BCE, `--min-soft-label`, and symmetric `--pdf-aug` scholarly/PDF augmentation). |
+| `04_train_neural.py` | Local neural detectors: `--mode frozen` (`ModernBERT-base` embeddings + `C` sweep), `--mode finetune` (all 22 layers or last-K blocks, binary or soft-label BCE, `--min-soft-label`, and symmetric `--pdf-aug` scholarly/PDF augmentation), and `--mode causal-lora` (pure-PyTorch `bf16` LoRA on a causal LLM such as `Qwen/Qwen3-1.7B-Base` with zero extra deps). |
 | `05_mine_hard_negatives.py` | Stream the `mining.jsonl` human pool and harvest false positives for Pangram Algorithm 1 hard-negative mining (supports multi-round exclusion). |
-| `06_evaluate.py` | Unified evaluator for `bow`, `neural-frozen`, and `neural-finetune` across holdout, per-domain/ESL fairness, unseen generators, and OOD Enron. |
+| `06_evaluate.py` | Unified evaluator for `bow`, `neural-frozen`, `neural-finetune`, and `causal-lora` across holdout, per-domain/ESL fairness, unseen generators, and OOD Enron. |
 | `07_eval_editlens.py` | Zero-shot benchmark on Pangram's public `pangram/editlens_iclr` dataset (binary + AI-edited co-written splits + OOD Enron). |
 | `08_probe_frontier.py` | Zero-shot evaluation probe on live closed frontier models (`claude-sonnet-5-5`, `gpt-5.5`, `gemini-3.5-flash`). |
 | `09_stress_test_pdf.py` | Automated NBER/PDF artifact stress test (inline citations, Table/Figure refs, footnotes, inline math, and hard `\n` line wrapping). |
@@ -179,6 +179,15 @@ The exact **`69,265`** training pairs of `v3_r1_ft` / `v3_r1_bow` (`68,786` for 
                     data/mirrors_v2/r0_train_edit.jsonl data/mirrors_v3/r0_train_scholarly.jsonl \
     --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
     --out models/v3_r0_ft
+
+# Optional: Pure-PyTorch bf16 LoRA on Qwen3-1.7B-Base (~5.2 GB VRAM, 1 epoch, ~67 MB adapter)
+.venv/bin/python 04_train_neural.py --mode causal-lora \
+    --mask-digits --collapse-whitespace --min-soft-label 0.55 --pdf-aug 0.35 \
+    --train-human data/splits_v2/train.jsonl \
+    --train-mirrors data/mirrors_v2/r0_train_fresh.jsonl data/mirrors_v2/r0_train_cont.jsonl \
+                    data/mirrors_v2/r0_train_edit.jsonl data/mirrors_v3/r0_train_scholarly.jsonl \
+    --dev-human data/splits_v2/dev.jsonl --dev-mirrors data/mirrors_v2/r0_dev_fresh.jsonl \
+    --out models/v3_r0_causal_lora
 
 # 4. Hard-negative mining + mirroring + retraining into v3_r1_*
 .venv/bin/python 05_mine_hard_negatives.py \

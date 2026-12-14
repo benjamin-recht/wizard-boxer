@@ -1,7 +1,7 @@
 """Step 3c / Step 6: Evaluation Suite for AI Detectors.
 
-Evaluates any saved `bow`, `neural-frozen`, or `neural-finetune` checkpoint
-(automatically reading `mask_digits`, `collapse_whitespace`, and calibrated
+Evaluates any saved `bow`, `neural-frozen`, `neural-finetune`, or `causal-lora`
+checkpoint (automatically reading `mask_digits`, `collapse_whitespace`, and calibrated
 thresholds from `meta.json`) across four core axes (Pangram paper Sec 5):
   1. Golden-holdout FPR - measured on untouched pre-Nov-2022 human documents
      that were NEVER trained on and NEVER mined.
@@ -49,7 +49,7 @@ def _load_neural_module():
 
 
 def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_arg: str = "auto") -> np.ndarray:
-    """Unified scorer: works identically for `bow`, `neural-frozen`, and `neural-finetune`."""
+    """Unified scorer: works identically for `bow`, `neural-frozen`, `neural-finetune`, and `causal-lora`."""
     meta = json.loads((model_dir / "meta.json").read_text())
     mtype = meta["model_type"]
     mask_digits = bool(meta.get("mask_digits", False))
@@ -81,6 +81,10 @@ def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_
         model = nm.BinaryTextDetector(backbone).to(device)
         model.load_state_dict(torch.load(model_dir / "weights.pt", map_location=device, weights_only=True))
         return nm.predict_finetuned(model, tokenizer, norm_texts, device, max_length=max_len, batch_size=batch_size)
+
+    if mtype == "causal-lora":
+        model, tokenizer = nm.load_causal_lora(model_dir, meta, device)
+        return nm.predict_causal_lora(model, tokenizer, norm_texts, device, max_length=max_len, batch_size=batch_size)
 
     raise ValueError(f"Unknown model_type: {mtype}")
 
