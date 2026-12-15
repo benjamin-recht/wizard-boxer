@@ -46,6 +46,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import sys
 import tempfile
 import unicodedata
@@ -200,6 +201,17 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _download_context() -> ssl.SSLContext | None:
+    """Use the macOS CA bundle when Python has no default trust store."""
+    if sys.platform != "darwin" or "SSL_CERT_FILE" in os.environ or "SSL_CERT_DIR" in os.environ:
+        return None
+    paths = ssl.get_default_verify_paths()
+    bundle = Path("/etc/ssl/cert.pem")
+    if not paths.cafile and not paths.capath and bundle.is_file():
+        return ssl.create_default_context(cafile=bundle)
+    return None
+
+
 def _download_verified(url: str, dest: Path, expected_sha256: str) -> Path:
     """Download a release file atomically into dest and verify its SHA-256."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -208,7 +220,7 @@ def _download_verified(url: str, dest: Path, expected_sha256: str) -> Path:
     with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=f".{dest.name}.", delete=False) as tmp:
         tmp_path = Path(tmp.name)
     try:
-        with urllib.request.urlopen(req) as resp, tmp_path.open("wb") as out:
+        with urllib.request.urlopen(req, context=_download_context()) as resp, tmp_path.open("wb") as out:
             total = int(resp.headers.get("Content-Length") or 0)
             done = 0
             last_pct = -1
