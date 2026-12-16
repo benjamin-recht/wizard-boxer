@@ -41,26 +41,26 @@ Everything needed to score text lives inside [`standalone/`](standalone/). Train
 cd standalone
 
 # Default: v3 full ModernBERT-base neural detector (auto-uses Apple MPS / CUDA / CPU)
-uv run predict.py --file essay.txt
+uv run wizard-boxer --file essay.txt
 
 # Strict ~0.01% ("1 in 10,000") FPR operating point + per-window scores on long papers
-uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
+uv run wizard-boxer --file paper.txt --operating-point fpr_0.0001 --show-windows
 
 # Pipe from clipboard or stdin
-pbpaste | uv run predict.py
+pbpaste | uv run wizard-boxer
 
-# Fast CPU Bag-of-Words detector (39 MiB cache, <0.5s, zero PyTorch required with pip)
-uv run predict.py --model bow --file essay.txt
+# Fast CPU Bag-of-Words detector (39 MiB cache, <0.5s, without neural dependencies)
+uv run --no-group neural wizard-boxer --model bow --file essay.txt
 
 # Run both side-by-side + 50/50 average
-uv run predict.py --model both --file essay.txt
+uv run wizard-boxer --model both --file essay.txt
 
 # Compare directly against previous releases (v2 or the original $16.53 v1 prototype)
-uv run predict.py --version v2 --file paper.txt
-uv run predict.py --version v1 --file essay.txt
+uv run wizard-boxer --version v2 --file paper.txt
+uv run wizard-boxer --version v1 --file essay.txt
 ```
 
-See [`standalone/README.md`](standalone/README.md) for `pip` instructions, sliding-window flags, and cache options.
+See [`standalone/README.md`](standalone/README.md) for `uv tool install` and `pip` instructions, sliding-window flags, and cache options.
 
 ### 2. Follow or Reproduce the Full Tutorial Pipeline (Repo Root)
 

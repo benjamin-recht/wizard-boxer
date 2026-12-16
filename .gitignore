@@ -8,3 +8,6 @@ __pycache__/
 .DS_Store
 .env
 uv.lock
+/standalone/*.egg-info/
+/standalone/build/
+/standalone/dist/

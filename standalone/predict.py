@@ -21,7 +21,7 @@ GitHub Releases on first run (verified by SHA-256, stored in
         symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors
         + Round 1 hard-negative mining).
       * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
-        Regression (39 MiB; fast CPU inference, zero PyTorch required with pip).
+        Regression (39 MiB; fast CPU inference without PyTorch).
       * `--model both`: Run both models and print their 50/50 average.
   - Legacy versions (`--version v2` for `v0.2.0`, `--version v1` for `v0.1.0`):
       * Auto-cached from their respective GitHub Releases for side-by-side
@@ -32,11 +32,11 @@ windows (right-aligned final window, never truncated at 512 tokens) using the
 `k2` paper rule by default (2nd-highest window on 3+ windows, `max` on 2 windows).
 
 Quickstart (zero manual setup with uv):
-  uv run predict.py --file essay.txt
-  uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
-  uv run predict.py --model bow --file essay.txt
-  uv run predict.py --version v1 --file essay.txt
-  pbpaste | uv run predict.py
+  uv run wizard-boxer --file essay.txt
+  uv run wizard-boxer --file paper.txt --operating-point fpr_0.0001 --show-windows
+  uv run --no-group neural wizard-boxer --model bow --file essay.txt
+  uv run wizard-boxer --version v1 --file essay.txt
+  pbpaste | uv run wizard-boxer
 """
 from __future__ import annotations
 
@@ -316,11 +316,19 @@ def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[fl
 def score_neural(texts: list[str], version: str, cache_root: Path, device_arg: str = "auto") -> tuple[list[float], dict]:
     """Score windows with ModernBERT-base + cached safetensors weights."""
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-    import torch
-    import torch.nn as nn
-    from safetensors.torch import load_file
-    from transformers import AutoConfig, AutoModel, AutoTokenizer
-    from transformers.utils import logging as hf_logging
+    try:
+        import torch
+        import torch.nn as nn
+        from safetensors.torch import load_file
+        from transformers import AutoConfig, AutoModel, AutoTokenizer
+        from transformers.utils import logging as hf_logging
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"torch", "safetensors", "transformers"}:
+            raise
+        raise SystemExit(
+            f"Neural inference requires {exc.name}. Install wizard-boxer-standalone "
+            "with the [neural] extra, or use --model bow."
+        ) from None
 
     hf_logging.set_verbosity_error()
     spec = VERSION_SPECS[version]

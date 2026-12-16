@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wizard-boxer-standalone"
+dynamic = ["version"]
+description = "Standalone Wizard Boxer AI text detector"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+]
+
+[project.optional-dependencies]
+neural = [
+    "torch>=2.3",
+    "transformers>=4.46",
+    "safetensors>=0.4",
+]
+
+[project.scripts]
+wizard-boxer = "wizard_boxer_standalone.predict:main"
+
+[dependency-groups]
+neural = ["wizard-boxer-standalone[neural]"]
+
+[tool.uv]
+default-groups = ["neural"]
+
+[tool.setuptools]
+# Keep predict.py usable on its own as well as through the installed CLI.
+packages = ["wizard_boxer_standalone"]
+package-dir = { wizard_boxer_standalone = "." }
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = { attr = "wizard_boxer_standalone.predict.__version__" }
+
+[tool.setuptools.package-data]
+wizard_boxer_standalone = ["model/*.json"]

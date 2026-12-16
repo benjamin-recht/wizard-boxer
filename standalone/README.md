@@ -9,47 +9,55 @@ A self-contained, single-file AI text detector CLI. Trained weights are hosted o
 
 ### Option 1: Zero setup with `uv` (recommended)
 
+`uv run` and `uv sync` include neural dependencies by default. Pass `--no-group neural` to skip PyTorch, Transformers, and safetensors.
+
 ```sh
-# Score a text file (defaults to v3 ModernBERT-base neural detector)
-uv run predict.py --file essay.txt
+# Score a text file with the default v3 ModernBERT-base neural detector
+uv run wizard-boxer --file essay.txt
 
 # Strict ~0.01% ("1 in 10,000") FPR operating point + per-window scores on long papers
-uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
+uv run wizard-boxer --file paper.txt --operating-point fpr_0.0001 --show-windows
 
 # Pipe text from clipboard or stdin
-pbpaste | uv run predict.py
+pbpaste | uv run wizard-boxer
 
 # Fast CPU Bag-of-Words detector (39 MiB cache, <0.5s, no GPU needed)
-uv run predict.py --model bow --file essay.txt
+uv run --no-group neural wizard-boxer --model bow --file essay.txt
 
 # Run both side-by-side + 50/50 average
-uv run predict.py --model both --file essay.txt
+uv run wizard-boxer --model both --file essay.txt
 
 # Compare with v0.2.0 or the original $16.53 v0.1.0 prototype
-uv run predict.py --version v2 --file paper.txt
-uv run predict.py --version v1 --file paper.txt
+uv run wizard-boxer --version v2 --file paper.txt
+uv run wizard-boxer --version v1 --file paper.txt
 ```
 
-On the first run of `--model neural` (`v3`), `predict.py` downloads the `284 MiB` fp16 `v3_r1_ft.safetensors` checkpoint from GitHub Releases plus the tiny `ModernBERT-base` tokenizer/config from Hugging Face (no base-model weight download required). Subsequent runs are fully local and automatically use Apple MPS, CUDA, or CPU.
+On the first run of `--model neural` (`v3`), the CLI downloads the `284 MiB` fp16 `v3_r1_ft.safetensors` checkpoint from GitHub Releases plus the tiny `ModernBERT-base` tokenizer/config from Hugging Face (no base-model weight download required). Subsequent runs are fully local and automatically use Apple MPS, CUDA, or CPU.
+
+To install the CLI as a `uv` tool, run `uv tool install './standalone[neural]'` from the repository root. For a Bag-of-Words-only install, use `uv tool install ./standalone`.
 
 ### Option 2: Plain `pip`
 
-```sh
-pip install -r requirements.txt
-python predict.py --file essay.txt
-```
-
-If you only want the fast CPU `--model bow` detector without installing PyTorch:
+From the repository root, install the CLI with neural support:
 
 ```sh
-pip install numpy scikit-learn joblib
-python predict.py --model bow --file essay.txt
+pip install './standalone[neural]'
+wizard-boxer --file essay.txt
 ```
+
+For a Bag-of-Words-only installation instead:
+
+```sh
+pip install ./standalone
+wizard-boxer --model bow --file essay.txt
+```
+
+To run `predict.py` directly, use `pip install -r requirements.txt` and `python predict.py --file essay.txt` from `standalone/`.
 
 ## CLI Options
 
 - `--version {v3,v2,v1}`: Model release (`v3` = `v0.3.1` default; `v2` = `v0.2.0`; `v1` = `v0.1.0`).
-- `--model {neural,bow,both}`: Choose detector (default: `neural`).
+- `--model {neural,bow,both}`: Choose detector (default: `neural`). In a package install, `neural` and `both` require the `neural` extra.
 - `--file PATH` / `--text "..."` / stdin: Input text source.
 - `--operating-point {fpr_0.0001,fpr_0.001,fpr_0.01,thr_0.5}`: Saved dev-calibrated threshold (default: `fpr_0.001`; use `fpr_0.0001` for strict `~0.01%` FPR).
 - `--threshold FLOAT`: Manual probability threshold override.
