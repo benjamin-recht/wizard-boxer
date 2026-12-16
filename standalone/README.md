@@ -56,6 +56,7 @@ To run `predict.py` directly, use `pip install -r requirements.txt` and `python 
 
 ## CLI Options
 
+- `--version`: Print the tool version and exit.
 - `--version {v3,v2,v1}`: Model release (`v3` = `v0.3.1` default; `v2` = `v0.2.0`; `v1` = `v0.1.0`).
 - `--model {neural,bow,both}`: Choose detector (default: `neural`). In a package install, `neural` and `both` require the `neural` extra.
 - `--file PATH` / `--text "..."` / stdin: Input text source.

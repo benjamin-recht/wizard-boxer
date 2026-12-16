@@ -53,6 +53,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+__version__ = "0.3.1"
+
 MODEL_DIR = Path(__file__).resolve().parent / "model"
 DEFAULT_CACHE_DIR = Path(os.environ.get("WIZARD_BOXER_CACHE", Path.home() / ".cache" / "wizard-boxer"))
 
@@ -448,7 +450,10 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
-    ap.add_argument("--version", choices=["v3", "v2", "v1"], default="v3", help="Model release version: v3 (default, v0.3.1), v2 (v0.2.0), or v1 (v0.1.0)")
+    ap.add_argument(
+        "--version", nargs="?", choices=["v3", "v2", "v1"], default="v3",
+        help="Print the tool version, or select a model release (default: v3).",
+    )
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
@@ -464,6 +469,10 @@ def main() -> None:
     ap.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     args = ap.parse_args()
+
+    if args.version is None:
+        print(f"wizard-boxer {__version__}")
+        return
 
     raw = read_input_text(args.file, args.text)
     pre_cw = args.version == "v3"
