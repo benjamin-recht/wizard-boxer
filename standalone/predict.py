@@ -21,7 +21,7 @@ GitHub Releases on first run (verified by SHA-256, stored in
         symmetric scholarly/PDF augmentation + 5k citation-rich academic mirrors
         + Round 1 hard-negative mining).
       * `--model bow`: Word (1-2g) + char (3-5g) TF-IDF + L2 Logistic
-        Regression (39 MiB; fast CPU inference, zero PyTorch required with pip).
+        Regression (39 MiB; fast CPU inference without PyTorch).
       * `--model both`: Run both models and print their 50/50 average.
   - Legacy versions (`--version v2` for `v0.2.0`, `--version v1` for `v0.1.0`):
       * Auto-cached from their respective GitHub Releases for side-by-side
@@ -32,11 +32,11 @@ windows (right-aligned final window, never truncated at 512 tokens) using the
 `k2` paper rule by default (2nd-highest window on 3+ windows, `max` on 2 windows).
 
 Quickstart (zero manual setup with uv):
-  uv run predict.py --file essay.txt
-  uv run predict.py --file paper.txt --operating-point fpr_0.0001 --show-windows
-  uv run predict.py --model bow --file essay.txt
-  uv run predict.py --version v1 --file essay.txt
-  pbpaste | uv run predict.py
+  uv run wizard-boxer --file essay.txt
+  uv run wizard-boxer --file paper.txt --operating-point fpr_0.0001 --show-windows
+  uv run --no-group neural wizard-boxer --model bow --file essay.txt
+  uv run wizard-boxer --version v1 --file essay.txt
+  pbpaste | uv run wizard-boxer
 """
 from __future__ import annotations
 
@@ -52,6 +52,8 @@ import unicodedata
 import urllib.request
 import zipfile
 from pathlib import Path
+
+__version__ = "0.3.1"
 
 MODEL_DIR = Path(__file__).resolve().parent / "model"
 DEFAULT_CACHE_DIR = Path(os.environ.get("WIZARD_BOXER_CACHE", Path.home() / ".cache" / "wizard-boxer"))
@@ -316,11 +318,19 @@ def score_bow(texts: list[str], version: str, cache_root: Path) -> tuple[list[fl
 def score_neural(texts: list[str], version: str, cache_root: Path, device_arg: str = "auto") -> tuple[list[float], dict]:
     """Score windows with ModernBERT-base + cached safetensors weights."""
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-    import torch
-    import torch.nn as nn
-    from safetensors.torch import load_file
-    from transformers import AutoConfig, AutoModel, AutoTokenizer
-    from transformers.utils import logging as hf_logging
+    try:
+        import torch
+        import torch.nn as nn
+        from safetensors.torch import load_file
+        from transformers import AutoConfig, AutoModel, AutoTokenizer
+        from transformers.utils import logging as hf_logging
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"torch", "safetensors", "transformers"}:
+            raise
+        raise SystemExit(
+            f"Neural inference requires {exc.name}. Install wizard-boxer-standalone "
+            "with the [neural] extra, or use --model bow."
+        ) from None
 
     hf_logging.set_verbosity_error()
     spec = VERSION_SPECS[version]
@@ -440,7 +450,10 @@ def read_input_text(file_path: Path | None, inline_text: str | None) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Standalone Wizard Boxer AI text detector.")
-    ap.add_argument("--version", choices=["v3", "v2", "v1"], default="v3", help="Model release version: v3 (default, v0.3.1), v2 (v0.2.0), or v1 (v0.1.0)")
+    ap.add_argument(
+        "--version", nargs="?", choices=["v3", "v2", "v1"], default="v3",
+        help="Print the tool version, or select a model release (default: v3).",
+    )
     ap.add_argument("--model", choices=["neural", "bow", "both"], default="neural", help="Detector to run (default: neural)")
     ap.add_argument("--file", type=Path, default=None, help="Path to a UTF-8 text file to score")
     ap.add_argument("--text", type=str, default=None, help="Inline text string to score")
@@ -456,6 +469,10 @@ def main() -> None:
     ap.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
     ap.add_argument("--json", action="store_true", help="Output JSON")
     args = ap.parse_args()
+
+    if args.version is None:
+        print(f"wizard-boxer {__version__}")
+        return
 
     raw = read_input_text(args.file, args.text)
     pre_cw = args.version == "v3"
