@@ -117,6 +117,12 @@ def load_paired_dataset(
                 mirrors.append(rec)
 
     if max_pairs is not None and max_pairs < len(mirrors):
+        # Shuffle before truncating: mirrors are appended file by file,
+        # so a plain prefix is all from the first file (fresh only at
+        # 20k pairs) and silently excludes later modes like edit.
+        import random
+
+        random.Random(1337).shuffle(mirrors)
         mirrors = mirrors[:max_pairs]
 
     texts: list[str] = []
