@@ -32,12 +32,12 @@ import importlib.util
 import json
 from collections import defaultdict
 from pathlib import Path
-
-import joblib
-import numpy as np
-from sklearn.metrics import roc_auc_score
+from typing import TYPE_CHECKING
 
 from data_utils import load_jsonl, normalize_text
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 def _load_neural_module():
@@ -50,6 +50,8 @@ def _load_neural_module():
 
 def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_arg: str = "auto") -> np.ndarray:
     """Unified scorer: works identically for `bow`, `neural-frozen`, and `neural-finetune`."""
+    import joblib
+
     meta = json.loads((model_dir / "meta.json").read_text())
     mtype = meta["model_type"]
     mask_digits = bool(meta.get("mask_digits", False))
@@ -87,6 +89,8 @@ def score_texts(model_dir: Path, texts: list[str], batch_size: int = 32, device_
 
 def eval_human_split(docs: list[dict], scores: np.ndarray, thresholds: dict[str, float]) -> dict:
     """Compute overall FPR and per-domain FPR breakdown."""
+    import numpy as np
+
     n = len(scores)
     by_thr = {}
     for key, thr in thresholds.items():
@@ -109,6 +113,9 @@ def eval_human_split(docs: list[dict], scores: np.ndarray, thresholds: dict[str,
 
 def eval_ai_split(docs: list[dict], scores: np.ndarray, human_scores: np.ndarray, thresholds: dict[str, float]) -> dict:
     """Compute AI recall at each calibrated threshold, ROC-AUC, and per-model breakdown."""
+    import numpy as np
+    from sklearn.metrics import roc_auc_score
+
     y_true = np.concatenate([np.zeros(len(human_scores)), np.ones(len(scores))])
     auc = float(roc_auc_score(y_true, np.concatenate([human_scores, scores])))
 

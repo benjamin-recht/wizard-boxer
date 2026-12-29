@@ -24,8 +24,10 @@ import json
 import re
 import unicodedata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 ELI5_LINK_RE = re.compile(r"\[([^\]]+)\]\(_URL_\d+_\)")
 ELI5_BARE_URL_RE = re.compile(r"_URL_\d+_")
@@ -96,6 +98,8 @@ def load_paired_dataset(
       - `continuation`: pairs `m["human_text"]` (the exact human continuation
         after the shared prefix) with `m["text"]` (the AI continuation).
     """
+    import numpy as np
+
     human_by_id: dict[str, dict] = {}
     for hp in human_paths:
         for rec in load_jsonl(hp, mask_digits=mask_digits, collapse_whitespace=collapse_whitespace):
@@ -178,6 +182,8 @@ def calibrate_thresholds(
     target_fprs: tuple[float, ...] = (0.01, 0.001, 0.0001),
 ) -> dict[str, float]:
     """Choose score thresholds on a held-out human dev set to hit target FPRs."""
+    import numpy as np
+
     thresholds = {"thr_0.5": 0.5}
     for fpr in target_fprs:
         key = f"fpr_{fpr:.4f}".rstrip("0").rstrip(".")

@@ -22,14 +22,12 @@ import json
 import sys
 from collections import defaultdict
 from pathlib import Path
-
-import numpy as np
-from datasets import load_dataset
-from dotenv import load_dotenv
-from scipy.stats import spearmanr
-from sklearn.metrics import f1_score, roc_auc_score
+from typing import TYPE_CHECKING
 
 from data_utils import normalize_text
+
+if TYPE_CHECKING:
+    import numpy as np
 
 SPLITS = ("test", "test_enron", "test_llama")
 
@@ -44,6 +42,10 @@ def _load_eval_module():
 
 def summarize_split(rows: list[dict], scores: np.ndarray, thresholds: dict[str, float]) -> dict:
     """Compute binary (Human vs AI), edited (Human vs AI-edited), and per-model metrics."""
+    import numpy as np
+    from scipy.stats import spearmanr
+    from sklearn.metrics import f1_score, roc_auc_score
+
     types = np.array([r["text_type"] for r in rows])
     soft = np.array([float(r["soft_ngrams_score"]) for r in rows])
 
@@ -119,6 +121,9 @@ def main() -> None:
     ap.add_argument("--device", default="auto")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
+
+    from datasets import load_dataset
+    from dotenv import load_dotenv
 
     load_dotenv(".env")
     eval_mod = _load_eval_module()
